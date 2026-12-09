@@ -1,6 +1,6 @@
 # mac-dist changelog
 
-## Unreleased
+## v0.13.0 (2026-12-09)
 
 - **A release asks for the signing key once, not once per signed file.**
   `make signing-keychain-setup P12=<the Developer ID's .p12>` puts the
