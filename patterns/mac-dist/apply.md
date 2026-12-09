@@ -39,6 +39,7 @@ Read [`README.md`](README.md) first for what this does and why.
 | `MAC_DIST_BUILD` | the target that builds `MAC_DIST_APP` in its release configuration: `release` in the starter |
 | `MAC_DIST_CLEAN` | only if the clean target is not `clean`. It must remove `dist/` |
 | `MAC_DIST_SIGN_NESTED` | only for nested code: the project's own target (step 3) |
+| `MAC_DIST_KEYCHAIN` | only to name a signing keychain other than `~/Library/Keychains/developer-id.keychain-db`, which is used where it exists (README, "The signing keychain"). Nearly never: it belongs to the Mac, not the project |
 | `TEAM_ID`, `DEVELOPER_NAME` | from the Developer ID Application certificate: `security find-identity -v -p codesigning` shows `Developer ID Application: <DEVELOPER_NAME> (<TEAM_ID>)` |
 | `NOTARY_PROFILE` | the keychain profile `notary-setup` stores the credentials as. One profile can serve every app of the team |
 
@@ -99,13 +100,18 @@ MAC_DIST_SIGN_NESTED  := sign-nested
 and write the rule itself **after the `Makefile`'s default target** (`all:`
 or whichever comes first), beside the release target. A rule written
 before it becomes the default goal, and a bare `make` would then build a
-release and sign it with the Developer ID:
+release and sign it with the Developer ID. It depends on `lock-keychain`
+too, and locks the signing keychain when signing fails:
 
 ```make
 # The helper is signed first, with its own identifier (app-tooling: mac-dist).
-sign-nested: release
-	$(mac_dist_codesign) --identifier com.example.myapp.helper "$(APP)/Contents/MacOS/MyAppHelper"
+sign-nested: release lock-keychain
+	$(mac_dist_codesign) --identifier com.example.myapp.helper "$(APP)/Contents/MacOS/MyAppHelper" || { $(mac_dist_lock); exit 1; }
 ```
+
+Anything else the release signs, such as a command-line tool zipped beside
+the app, is signed here as well: after the app's signature the signing
+keychain is locked again.
 
 Add it to `.PHONY`. Entitlements of its own, if the nested code has any,
 go on its line with `--entitlements`.
@@ -138,7 +144,9 @@ make print-version
 
 - `make -n` lists, in order: `codesign` for each nested piece (from step 3)
   and then the app, each with `--options runtime --timestamp --sign
-  "Developer ID Application: …"`; `ditto` to the `-notary.zip`;
+  "Developer ID Application: …"`, and `--keychain …` on a Mac with the
+  signing keychain, where `security lock-keychain` comes before the first
+  and after the app's; `ditto` to the `-notary.zip`;
   `notarytool submit … --keychain-profile <NOTARY_PROFILE> --wait`;
   `stapler staple` and `validate`; `ditto` to the `-macos.zip`; `spctl` and
   `codesign --verify --deep`. A nested piece missing here is missing from
@@ -162,4 +170,5 @@ make print-version
 On the Mac that releases, the real check is the next release: `make dist`
 must end with `spctl` printing `accepted` and `source=Notarized Developer
 ID`. `make verify-release VERSION=<x>` does the same without a tag, but
-uploads to Apple and asks to use the signing key.
+uploads to Apple and asks to use the signing key: once, for the signing
+keychain's password, on a Mac that has one.
