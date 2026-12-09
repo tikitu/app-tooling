@@ -19,8 +19,9 @@
 #   MAC_DIST_SIGN_NESTED   a target of the project's that signs code nested
 #                          in the app (a helper tool, a helper app), with
 #                          $(mac_dist_codesign); it must depend on
-#                          $(MAC_DIST_BUILD), and its rule must come after
-#                          the Makefile's default target    (optional)
+#                          $(MAC_DIST_BUILD) and lock-keychain, and its rule
+#                          must come after the Makefile's default target
+#                          (optional)
 #   TEAM_ID, DEVELOPER_NAME  as on the Developer ID Application certificate
 #   NOTARY_PROFILE         the notarytool keychain profile
 #
@@ -29,7 +30,9 @@
 # it reads the rule.
 #
 # From the command line: VERSION=… (a trial without a tag), CERT_NAME=… (the
-# identity in full), NOTES_FILE=… (github-release), and notary-setup's own.
+# identity in full), MAC_DIST_KEYCHAIN=… (the signing keychain, below; empty
+# for none), NOTES_FILE=… (github-release), and notary-setup's and
+# signing-keychain-setup's own.
 
 # Leave the including Makefile's default goal alone, wherever the include is.
 _mac_dist_default_goal := $(.DEFAULT_GOAL)
@@ -54,6 +57,18 @@ RELEASE_ZIP := $(DIST_DIR)/$(MAC_DIST_NAME)-$(VERSION)-macos.zip
 # could otherwise be asked for the wrong one.
 CERT_NAME ?= $(if $(TEAM_ID),Developer ID Application: $(DEVELOPER_NAME) ($(TEAM_ID)),)
 
+# The Developer ID in a keychain of its own, made once per Mac by `make
+# signing-keychain-setup`: codesign may use the key there without asking,
+# so a release asks once, for the keychain's password, in a dialog, instead
+# of once per signed file. lock-keychain locks it before the first
+# signature, so every release asks; sign locks it again after the last.
+# It must be on the keychain search list, where codesign looks for the
+# private key whatever --keychain says, and the key must be in no other
+# keychain there: lock-keychain checks both. Used when the file exists;
+# without it, codesign uses the login keychain and asks per file.
+MAC_DIST_KEYCHAIN_DEFAULT := $(HOME)/Library/Keychains/developer-id.keychain-db
+MAC_DIST_KEYCHAIN ?= $(wildcard $(MAC_DIST_KEYCHAIN_DEFAULT))
+
 # Hand-written notes for `make github-release` (generated ones otherwise).
 # Keep the file outside the worktree, not in dist/: `make dist` starts with
 # the clean target, which deletes dist/. The GitHub release is where the
@@ -64,9 +79,13 @@ NOTES_FILE ?=
 # runtime and a secure timestamp, all three of which notarization requires
 # of every executable in the app. For MAC_DIST_SIGN_NESTED's recipe, with
 # the path (and usually --identifier) after it.
-mac_dist_codesign = codesign --force --options runtime --timestamp --sign "$(CERT_NAME)"
+mac_dist_codesign = codesign --force --options runtime --timestamp --sign "$(CERT_NAME)"$(if $(MAC_DIST_KEYCHAIN), --keychain "$(MAC_DIST_KEYCHAIN)")
 
-.PHONY: dist check-version print-version notary-setup sign zip-notary notarize staple \
+# Locks MAC_DIST_KEYCHAIN, if there is one. For MAC_DIST_SIGN_NESTED's
+# recipe, when signing fails: `$(mac_dist_codesign) … || { $(mac_dist_lock); exit 1; }`.
+mac_dist_lock = $(if $(MAC_DIST_KEYCHAIN),security lock-keychain "$(MAC_DIST_KEYCHAIN)",:)
+
+.PHONY: dist check-version print-version notary-setup signing-keychain-setup lock-keychain sign zip-notary notarize staple \
         zip-release checksum verify-release github-release
 
 # sign → zip-notary → notarize → staple → zip-release → checksum →
@@ -146,12 +165,58 @@ else
 	@echo "✓ stored. 'make dist' / 'make notarize' will use profile '$(NOTARY_PROFILE)'."
 endif
 
+# Once per Mac that releases: MAC_DIST_KEYCHAIN (above), from the Developer
+# ID's .p12, first on the keychain search list. In a real terminal: it asks
+# for a new password for the keychain, twice, then for the .p12's password,
+# then for the keychain's again. Then delete the Developer ID from the login
+# keychain, and the .p12 from disk.
+signing-keychain-setup:
+	@if [ ! -t 0 ]; then echo "✗ it asks for passwords: run it in a real terminal, not from an editor or agent shell"; exit 1; fi
+	@[ -f "$(P12)" ] || { echo "✗ make signing-keychain-setup P12=<the Developer ID's .p12, with its private key>"; exit 1; }
+	@k="$(or $(MAC_DIST_KEYCHAIN),$(MAC_DIST_KEYCHAIN_DEFAULT))"; \
+	  if [ -e "$$k" ]; then echo "✗ $$k is there already"; exit 1; fi; \
+	  echo "→ a new keychain, $$k: choose its password" && \
+	  security create-keychain "$$k" && \
+	  security set-keychain-settings -l -u -t 3600 "$$k" && \
+	  security list-keychains -d user | xargs security list-keychains -d user -s "$$k" && \
+	  echo "→ the .p12's password" && \
+	  security import "$(P12)" -k "$$k" -T /usr/bin/codesign && \
+	  echo "→ codesign may use the key without asking: the keychain's password again" && \
+	  security set-key-partition-list -S apple-tool:,apple:,codesign: -s "$$k" >/dev/null && \
+	  security lock-keychain "$$k" && \
+	  security find-identity -p codesigning "$$k" && \
+	  echo "✓ $$k. Now delete the Developer ID from the login keychain (Keychain Access → login → My Certificates), and the .p12 from disk"
+
+# Before the first signature: MAC_DIST_KEYCHAIN is on the search list, the
+# key is in no other keychain there (codesign would take that one and ask
+# per file), and it is locked, so that the first signature asks for its
+# password. Nothing without MAC_DIST_KEYCHAIN.
+lock-keychain:
+ifneq ($(MAC_DIST_KEYCHAIN),)
+	@if [ -z "$(CERT_NAME)" ]; then echo "✗ CERT_NAME required (set TEAM_ID, or pass CERT_NAME=...)"; exit 1; fi
+	@[ -f "$(MAC_DIST_KEYCHAIN)" ] || { echo "✗ MAC_DIST_KEYCHAIN=$(MAC_DIST_KEYCHAIN): no such keychain"; exit 1; }
+	@security list-keychains -d user | grep -qF '"$(MAC_DIST_KEYCHAIN)"' || { \
+	  echo "✗ $(MAC_DIST_KEYCHAIN) is not on the keychain search list. To put it first:"; \
+	  echo "  security list-keychains -d user | xargs security list-keychains -d user -s \"$(MAC_DIST_KEYCHAIN)\""; exit 1; }
+	@security list-keychains -d user | xargs -n1 | while read -r k; do \
+	  [ "$$k" = "$(MAC_DIST_KEYCHAIN)" ] && continue; \
+	  if security find-identity -v -p codesigning "$$k" | grep -qF "\"$(CERT_NAME)\""; then \
+	    echo "✗ $(CERT_NAME) is also in $$k: delete it there (Keychain Access → My Certificates)"; exit 1; fi; \
+	done
+	security lock-keychain "$(MAC_DIST_KEYCHAIN)"
+	@echo "→ the first signature asks for the password of $(MAC_DIST_KEYCHAIN), in a dialog"
+else
+	@:
+endif
+
 # Inside out: MAC_DIST_SIGN_NESTED signs the nested code first, then the app,
-# whose signature seals it.
-sign: $(MAC_DIST_BUILD) $(MAC_DIST_SIGN_NESTED)
+# whose signature seals it. MAC_DIST_KEYCHAIN is locked before the first
+# and after the last, also when it fails.
+sign: $(MAC_DIST_BUILD) lock-keychain $(MAC_DIST_SIGN_NESTED)
 	@if [ -z "$(CERT_NAME)" ]; then echo "✗ CERT_NAME required (set TEAM_ID, or pass CERT_NAME=...)"; exit 1; fi
 	@echo "→ signing $(MAC_DIST_APP) as $(CERT_NAME)"
-	$(mac_dist_codesign) --entitlements "$(MAC_DIST_ENTITLEMENTS)" "$(MAC_DIST_APP)"
+	$(mac_dist_codesign) --entitlements "$(MAC_DIST_ENTITLEMENTS)" "$(MAC_DIST_APP)" || { $(mac_dist_lock); exit 1; }
+	$(mac_dist_lock)
 	codesign --verify --strict --verbose=2 "$(MAC_DIST_APP)"
 
 zip-notary: sign

@@ -1,5 +1,30 @@
 # mac-dist changelog
 
+## Unreleased
+
+- **A release asks for the signing key once, not once per signed file.**
+  `make signing-keychain-setup P12=<the Developer ID's .p12>` puts the
+  Developer ID in a keychain of its own,
+  `~/Library/Keychains/developer-id.keychain-db`, first on the search list,
+  where `codesign` may use it without asking. Where that keychain exists,
+  signing checks that it is on the search list and that no other keychain
+  holds the Developer ID, locks it (so the first signature asks for its
+  password, in a dialog), signs with `--keychain`, and locks it again after
+  the app's signature. Without it, nothing changes. README, "The signing
+  keychain". To catch up:
+  - A project with `MAC_DIST_SIGN_NESTED`: make that target depend on
+    `lock-keychain`, and end each signing line with `|| {
+    $(mac_dist_lock); exit 1; }` (apply.md, step 3). Without the
+    dependency, the nested code may be signed before the keychain is
+    locked, and the app's signature then asks for the password a second
+    time.
+  - A project that signs anything else for a release after `sign` (a
+    command-line tool released beside the app): sign it in
+    `MAC_DIST_SIGN_NESTED` instead, or it asks for the password again.
+  - Each Mac that releases, if it wants one password per release: `make
+    signing-keychain-setup` once, in a terminal, then delete the Developer
+    ID from the login keychain.
+
 ## v0.12.0 (2026-12-09)
 
 - **`make dist` refuses a checkout with changed or untracked files.** It

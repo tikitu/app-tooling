@@ -4,6 +4,17 @@ What changed in each release of app-tooling. Each pattern has its own
 `CHANGELOG.md` with what a project must do to catch up; this file is the
 summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
 
+## Unreleased
+
+- **mac-dist: a release asks for the signing key once.** `make
+  signing-keychain-setup` puts the Developer ID in a keychain of its own,
+  where `codesign` may use it without asking; a release then locks it,
+  asks for its password once in a dialog, signs everything, and locks it
+  again. A project whose `MAC_DIST_SIGN_NESTED` signs: make it depend on
+  `lock-keychain` and lock on failure, and sign anything else it releases
+  there too (the pattern's changelog). Without the keychain nothing
+  changes.
+
 ## v0.12.0 (2026-12-09)
 
 - **mac-dist: `make dist` refuses a checkout with changed or untracked
