@@ -4,7 +4,7 @@ What changed in each release of app-tooling. Each pattern has its own
 `CHANGELOG.md` with what a project must do to catch up; this file is the
 summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
 
-## Unreleased
+## v0.12.0 (2026-12-09)
 
 - **mac-dist: `make dist` refuses a checkout with changed or untracked
   files**, which it used to sign, notarize and label with the tag.

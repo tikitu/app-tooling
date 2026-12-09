@@ -1,6 +1,6 @@
 # mac-dist changelog
 
-## Unreleased
+## v0.12.0 (2026-12-09)
 
 - **`make dist` refuses a checkout with changed or untracked files.** It
   only required the tag at `HEAD`, so a modified file, or one never added,

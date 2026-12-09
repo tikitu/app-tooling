@@ -1,6 +1,6 @@
 # homebrew-cask changelog
 
-## Unreleased
+## v0.12.0 (2026-12-09)
 
 - **`bump-cask.sh` pulls the tap before looking for the cask.** It looked
   first, so the first `make bump-cask` after a new cask was merged into the
