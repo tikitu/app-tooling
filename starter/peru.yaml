@@ -22,8 +22,8 @@ imports:
 
 git module app-tooling:
     url: https://github.com/tikitu/app-tooling
-    reup: v0.12.0
-    rev: 0a5b6fecfaef0effd12ce21a27cdd2de31942619
+    reup: mac-dist-keychain
+    rev: 65a72dca4fc633ef96d470fd14fc481aa8ecc3ee
 
 rule pattern-imports:
     export: patterns/pattern-imports/files
