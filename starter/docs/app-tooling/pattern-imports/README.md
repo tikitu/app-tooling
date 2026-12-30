@@ -141,12 +141,12 @@ a pinned version, and take `APP_TOOLING_LOCAL` (below).
    instead, with what refers to it.
 2. Read this section again if the update changed it. Do what each
    `CHANGELOG.md` entry it printed says, and run the checks the entry names.
+   If an entry with steps names no checks, run the **Verify** of that
+   pattern's `apply.md`, but nothing in it that deletes data, launches or
+   installs the real app, or that it says is only for adopting the pattern.
    An entry of which only the heading changed (from "Unreleased" to a
-   version) has no new steps. If it names none, run the **Verify** of that pattern's
-   `apply.md`, but nothing in it that deletes data, launches or installs the
-   real app, or that its Verify says is only for adopting it. Steps for a
-   project made from the starter are printed too, in `pattern-imports`' own
-   entries.
+   version) has nothing new to do or check. Steps for a project made from the
+   starter are printed too, in `pattern-imports`' own entries.
 3. Commit the update and the catch-up together, naming the old and new
    commits.
 

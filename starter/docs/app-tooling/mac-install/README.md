@@ -26,7 +26,8 @@ second, then runs `scripts/mac-install.sh`, which:
 
 1. **refuses a scratch build**
    ([`scratch-data`](https://github.com/tikitu/app-tooling/tree/main/patterns/scratch-data)),
-   and an app whose bundle id or signature is not `MAC_INSTALL_BUNDLE_ID`'s;
+   and an app whose bundle id, signature or designated requirement is not for
+   `MAC_INSTALL_BUNDLE_ID`;
    checks the built app's signature, and **warns when its build number is
    not above the installed copy's**: an Xcode build that ignored the number,
    or a mix of numbering schemes;

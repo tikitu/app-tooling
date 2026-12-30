@@ -68,7 +68,7 @@ quit-scratch = $(call _quit_app,$(SCRATCH_APP))
 # where the real app is not built (scripts/check-signing.sh).
 run-scratch: $(SCRATCH_BUILD)
 	@v=$$(plutil -extract ScratchBuild raw -o - "$(SCRATCH_APP)/Contents/Info.plist" 2>/dev/null); \
-	case "$$v" in [YyTt1-9]*) ;; \
+	case "$$(printf '%s' "$$v" | tr -d ' +0-')" in [YyTt1-9]*) ;; \
 	  *) echo "✗ $(SCRATCH_APP) is not a scratch build (no ScratchBuild = YES in its Info.plist); not launching it"; exit 1;; esac
 	@set --; [ ! -f "$(APP)/Contents/Info.plist" ] || set -- --real "$(APP)"; \
 	  scripts/check-signing.sh "$$@" --scratch "$(SCRATCH_APP)" || { echo "✗ not launching $(SCRATCH_APP)"; exit 1; }

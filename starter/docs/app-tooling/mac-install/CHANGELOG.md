@@ -12,7 +12,9 @@ To check, without installing (and not with `apply.md`'s Verify, which
 launches a copy of the real app): build the target `MAC_INSTALL_BUILD` names,
 and compare `plutil -extract CFBundleIdentifier raw
 "<MAC_INSTALL_APP>/Contents/Info.plist"` with `MAC_INSTALL_BUNDLE_ID` in the
-`Makefile`. If they are the same, there is nothing to do. If not, change only
+`Makefile`. If it cannot be built here (no certificate or profile on this
+Mac), take the id from the build script or Xcode project instead, and record
+that the built app was not checked. If they are the same, there is nothing to do. If not, change only
 what is plainly wrong:
 
 - the app is a scratch build, or another variant than the released one:

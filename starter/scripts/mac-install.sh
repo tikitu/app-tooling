@@ -57,7 +57,8 @@ DEST="$DIR/$(basename "$SRC")"
 SRC_ID="$(plutil -extract CFBundleIdentifier raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" ||
 	{ echo "✗ $SRC has no CFBundleIdentifier; not installing it" >&2; exit 1; }
 SRC_SCRATCH="$(plutil -extract ScratchBuild raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" || SRC_SCRATCH=""
-case "$SRC_SCRATCH" in # as NSString.boolValue reads it
+# As NSString.boolValue reads it, passing over spaces, a sign and zeros.
+case "$(printf '%s' "$SRC_SCRATCH" | tr -d ' +0-')" in
 [YyTt1-9]*) echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2; exit 1 ;;
 esac
 case "$(printf '%s' "$SRC_ID" | tr '[:upper:]' '[:lower:]')" in
@@ -73,14 +74,17 @@ codesign --verify --deep --strict "$SRC" || { echo "✗ $SRC fails its signature
 codesign --verify -R="identifier \"$SRC_ID\"" "$SRC" 2>/dev/null ||
 	{ echo "✗ $SRC is not signed as $SRC_ID, its bundle id; not installing it" >&2; exit 1; }
 # And by the designated requirement, which codesign --verify does not compare
-# with the app unless told to. A cdhash names this build, so no other app.
+# with the app unless told to. Nothing but cdhashes names this build, and so
+# no other app.
 # More than the id is right from a certificate, never ad hoc.
 SRC_REQ="$(codesign -d -r- "$SRC" 2>/dev/null | sed -nE 's/^(# )?designated => //p')"
 SRC_ONLY_ID="$(csreq -r="identifier \"$SRC_ID\"" -t)"
 SRC_SIGNATURE="$(codesign -d -vv "$SRC" 2>&1)"
+SRC_NOT_CDHASH="$(printf '%s' "$SRC_REQ" | sed -E 's/cdhash H"[0-9a-f]+"( or )?//g')"
 SRC_REQ_OK=no
+[ -z "$SRC_REQ" ] || [ -n "$SRC_NOT_CDHASH" ] || SRC_REQ_OK=yes
 case "$SRC_REQ" in
-*'cdhash H"'* | "$SRC_ONLY_ID") SRC_REQ_OK=yes ;;
+"$SRC_ONLY_ID") SRC_REQ_OK=yes ;;
 *"$SRC_ONLY_ID"*) case "$SRC_SIGNATURE" in *"Signature=adhoc"*) ;; *) SRC_REQ_OK=yes ;; esac ;;
 esac
 if [ "$SRC_REQ_OK" = no ] || ! codesign --verify -R="$SRC_REQ" "$SRC" 2>/dev/null; then

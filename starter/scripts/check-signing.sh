@@ -75,8 +75,9 @@ done
 check_role() { # <app> <its bundle id> <the app it is in> <role>
 	local app="$1" id="$2" top="$3" role="$4" top_id key lower
 	key="$(plist_get "$app" ScratchBuild)" || key=""
-	# As NSString.boolValue, by which ScratchBuild.isScratch reads it.
-	case "$key" in [YyTt1-9]*) key=yes ;; *) key=no ;; esac
+	# As NSString.boolValue, by which ScratchBuild.isScratch reads it: it
+	# passes over spaces, a sign and zeros.
+	case "$(printf '%s' "$key" | tr -d ' +0-')" in [YyTt1-9]*) key=yes ;; *) key=no ;; esac
 	top_id="$(plist_get "$top" CFBundleIdentifier)" || top_id=""
 	if [ "$role" = real ]; then
 		lower="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"
