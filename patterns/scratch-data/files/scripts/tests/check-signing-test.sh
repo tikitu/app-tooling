@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# check-signing-test.sh — tests for check-signing.sh, on small bundles signed
-# ad hoc in a temporary directory. They are never launched.
+# check-signing-test.sh — tests for check-signing.sh, and for what
+# `make run-scratch` refuses, on small bundles signed ad hoc in a temporary
+# directory. They are never launched: `open` is replaced by a stub.
 #
 # Imported by peru from the app-tooling pattern `scratch-data`
 # (https://github.com/tikitu/app-tooling). Never edit it here: the change
@@ -13,7 +14,8 @@
 # requirement, since a test has no certificate to sign with.
 set -euo pipefail
 
-CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/check-signing.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CHECK="$ROOT/scripts/check-signing.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP"
@@ -48,9 +50,15 @@ PASSED=0
 FAILED=0
 # expect <description> <exit status> <text its output must have> <bundles...>
 expect() {
+	local description="$1" expected="$2" text="$3"
+	shift 3
+	expect_run "$description" "$expected" "$text" "$CHECK" "$@"
+}
+# The same for any command.
+expect_run() {
 	local description="$1" expected="$2" text="$3" status=0
 	shift 3
-	"$CHECK" "$@" >out 2>&1 || status=$?
+	"$@" >out 2>&1 || status=$?
 	if [ "$status" = "$expected" ] && grep -qF -- "$text" out; then
 		PASSED=$((PASSED + 1))
 	else
@@ -109,6 +117,21 @@ make_app "outer Scratch.app/Contents/Library/LoginItems/Helper" "$ID.helper" "id
 sign "outer Scratch" "identifier \"$ID.scratch\""
 expect "the scratch build embeds the real helper" 1 "would pass for outer.app/Contents/Library/LoginItems/Helper.app" outer.app "outer Scratch.app"
 
+# Two helpers of one app may share an id.
+bundle twins "$ID"
+mkdir -p twins.app/Contents/Frameworks
+make_app "twins.app/Contents/Frameworks/Helper GPU" "$ID.helper" "identifier \"$ID.helper\""
+make_app "twins.app/Contents/Frameworks/Helper Renderer" "$ID.helper" "identifier \"$ID.helper\""
+sign twins "identifier \"$ID\""
+expect "two helpers of one app with one id" 0 "✓ signing: twins.app/Contents/Frameworks/Helper GPU.app" twins.app "real Scratch.app"
+
+bundle framed "$ID"
+mkdir -p framed.app/Contents/Resources/Kit.framework
+make_app framed.app/Contents/Resources/Kit.framework/Updater org.example.updater default
+sign framed "identifier \"$ID\""
+expect "an app inside a framework is listed, not checked" 0 \
+	"not checked, inside a framework: framed.app/Contents/Resources/Kit.framework/Updater.app" framed.app
+
 # No answer is not a pass.
 bundle unsigned "$ID.scratch"
 rm unsigned.app/Contents/MacOS/main
@@ -120,6 +143,33 @@ plutil -insert Changed -bool YES damaged.app/Contents/Info.plist
 expect "an app changed after signing" 1 "cannot tell whether damaged.app would pass for real.app" real.app damaged.app
 expect "no such app" 1 "missing.app is not an app bundle" missing.app
 expect "no arguments" 2 "Usage:"
+
+# `make run-scratch`: the same check, and a scratch bundle id even where there
+# is no real app to compare with.
+mkdir bin
+printf '#!/bin/sh\necho "stub open: $*"\n' >bin/open
+chmod +x bin/open
+ln -s "$ROOT/scripts" scripts
+ln -s "$ROOT/mk" mk
+printf 'SCRATCH_BUILD := built\nbuilt:\ninclude mk/scratch-data.mk\n' >Makefile
+scratch() { # <name> <bundle id> <requirement>
+	bundle "$1" "$2"
+	plutil -insert ScratchBuild -bool YES "$1.app/Contents/Info.plist"
+	sign "$1" "$3"
+}
+run_scratch() { env PATH="$TMP/bin:$PATH" make run-scratch "$@"; }
+scratch "run Scratch" "$ID.scratch" "identifier \"$ID.scratch\""
+expect_run "run-scratch, beside the real app" 0 "stub open: -g -n run Scratch.app" \
+	run_scratch APP=real.app "SCRATCH_APP=run Scratch.app"
+expect_run "run-scratch, the real app not built" 0 "stub open: -g -n run Scratch.app" \
+	run_scratch APP=notbuilt.app "SCRATCH_APP=run Scratch.app"
+scratch "posing Scratch" "$ID" "identifier \"$ID\""
+expect_run "run-scratch, the real app's id, the real app not built" 2 "does not end \".scratch\"; not launching" \
+	run_scratch APP=notbuilt.app "SCRATCH_APP=posing Scratch.app"
+scratch "hashed Scratch" "$ID.scratch" default
+expect_run "run-scratch, a cdhash" 2 "not launching hashed Scratch.app" run_scratch "SCRATCH_APP=hashed Scratch.app"
+expect_run "run-scratch, an old build of the real app" 2 "build it again" \
+	run_scratch APP=hash.app "SCRATCH_APP=run Scratch.app"
 
 echo "$PASSED passed, $FAILED failed"
 [ "$FAILED" = 0 ]

@@ -63,8 +63,9 @@ The pattern supplies:
   - **`make run-scratch`**: builds the scratch app, quits the copy of it
     from this checkout if it is running, and launches it behind whatever has
     focus (`open -g`), so it works while someone uses the machine. It
-    refuses a bundle without `ScratchBuild = YES`, and one whose signature
-    fails `check-signing.sh`. It quits only processes
+    refuses a bundle without `ScratchBuild = YES`, one whose bundle id does
+    not end `.scratch`, and one whose signature fails `check-signing.sh`
+    (compared with the real app, if that is built). It quits only processes
     started from this checkout's bundle, by absolute path, each by its pid,
     never by bundle id.
   - **`make scratch-reset`**: quits it and deletes the scratch data
@@ -112,7 +113,7 @@ MyApp Scratch.app  designated => identifier "com.example.MyApp.scratch"
 The two must never be one app to macOS. `check-signing.sh` fails if either
 has a cdhash requirement, if either's does not name its own bundle id, or if
 either app meets the other's, whichever way round; embedded helper apps are
-compared too. It asks `codesign` who meets a requirement rather than only
+compared too, except inside frameworks. It asks `codesign` who meets a requirement rather than only
 comparing the text, because what counts is the identifier in the signature:
 a bundle signed as the real app passes for it whatever its own requirement
 says.
@@ -162,7 +163,13 @@ the caller is sandboxed).
 - **It checks the signatures of apps only.** Other code inside the bundle (a
   command-line helper, a framework, an extension) keeps the requirement it
   was signed with. A command-line helper that is the same file in both
-  builds is one program to macOS.
+  builds is one program to macOS. Apps inside frameworks (an updater, say)
+  are taken to be someone else's: the check lists them as not checked.
+- **It has no exception for a vendor's app that both builds embed** outside a
+  framework: the check fails, because the two are one app to macOS. Only an
+  Xcode app can meet this (`make-scratch-app.sh` gives each embedded app an id
+  of its own). If yours does, the pattern needs a parameter for it: ask for
+  one in app-tooling.
 - **It is not the guarantee against syncing.** The scratch build has no
   iCloud entitlement and does not start sync, but for an app that syncs the
   guarantee is that agents' builds are not entitled to sync at all:

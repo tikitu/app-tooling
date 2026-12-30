@@ -14,20 +14,25 @@ File > Open Recent was empty after each one. Now:
   scratch build could pass for each other. `make-scratch-app.sh` runs it on
   both, and `make run-scratch` runs it on `SCRATCH_APP`, and on `APP` if it
   is set and built.
+- `make run-scratch` refuses a scratch app whose bundle id does not end
+  `.scratch`.
 
 A project that has the pattern **must act, or `make build-scratch` and
 `make run-scratch` refuse** ("is another app to macOS with every build"):
 
-1. If the project has a `scripts/check-signing.sh` or
-   `scripts/tests/check-signing-test.sh` of its own, remove it before
-   updating.
+1. If the update stopped with "would overwrite preexisting files", the
+   project has a `scripts/check-signing.sh` or
+   `scripts/tests/check-signing-test.sh` of its own: delete it, commit, and
+   update again.
 2. **A `build.sh` app:** where `build.sh` signs the real app ad hoc, give
    `codesign` the requirement and run the check after it, as `apply.md`
    step 3 now has it; the same for each app embedded in it. Not when it
    signs with a certificate.
 3. **An Xcode app signed to run locally** (`CODE_SIGN_IDENTITY = -`): sign
    both products again after `xcodebuild` (step 3), not through
-   `OTHER_CODE_SIGN_FLAGS`. Signed with Apple Development: nothing to do.
+   `OTHER_CODE_SIGN_FLAGS`. Then build the real app once: `run-scratch`
+   compares with the one that is there, and refuses one from before. Signed
+   with Apple Development: nothing to do.
 4. If the project signs the scratch app again after `make-scratch-app.sh`,
    add `-r` there, on the scratch bundle's id, or drop the step if it was
    only there for this.

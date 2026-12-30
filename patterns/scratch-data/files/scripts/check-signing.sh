@@ -10,35 +10,47 @@
 # Usage: scripts/check-signing.sh <MyApp.app> [<MyApp Scratch.app> ...]
 #
 # macOS knows an app by its signature's designated requirement. Each bundle
-# given, and every app embedded in it (apps inside frameworks excepted: they
-# are someone else's), must have one that:
+# given, and every app embedded in it, must have one that:
 #   - is not a cdhash, which names that one build and no other;
 #   - names the bundle's own CFBundleIdentifier, and is met by the bundle;
 #   - signed ad hoc: is `identifier "<bundle id>"` and nothing else;
 #     signed with a certificate: is more than that, since the certificate
 #     belongs in it (codesign's default does this);
-#   - no other bundle here meets: the scratch build must never pass for the
-#     real app, nor the real app for the scratch build.
+#   - nothing in another of the bundles given meets: the scratch build must
+#     never pass for the real app, nor the real app for the scratch build.
+#     (Two helpers of one app may share an id.)
+# Apps inside frameworks are taken for someone else's: listed, not checked.
 # A signature that cannot be read or verified fails: it never counts as "does
 # not meet it".
 #
 # Exit 0 when every bundle passes, 1 when any fails, 2 for a usage error.
 set -euo pipefail
 
-usage() { sed -n '3,25p' "$0" >&2; exit 2; }
+usage() { sed -n '3,26p' "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 
 FAILED=0
 fail() { echo "✗ signing: $*" >&2; FAILED=1; }
 
+# apps[i] is, or is embedded in, argument number given[i].
 apps=()
+given=()
+argument=0
 for app in "$@"; do
+	argument=$((argument + 1))
 	app="${app%/}"
 	[ -f "$app/Contents/Info.plist" ] || { fail "$app is not an app bundle"; continue; }
 	apps+=("$app")
+	given+=("$argument")
 	while IFS= read -r nested; do
-		apps+=("$nested")
-	done < <(find "$app/Contents" -name '*.framework' -prune -o -type d -name '*.app' -print)
+		case "${nested#"$app/"}" in
+		*.framework/*) echo "  signing: not checked, inside a framework: $nested" ;;
+		*)
+			apps+=("$nested")
+			given+=("$argument")
+			;;
+		esac
+	done < <(find "$app/Contents" -type d -name '*.app')
 done
 [ "$FAILED" = 0 ] || exit 1
 
@@ -68,7 +80,7 @@ for app in "${apps[@]}"; do
 		continue
 		;;
 	*'cdhash H"'*)
-		fail "$app is another app to macOS with every build: its requirement is $own. Signing ad hoc, give codesign -r='designated => identifier \"$id\"' (docs/app-tooling/scratch-data/apply.md, step 3)"
+		fail "$app is another app to macOS with every build: its requirement is $own. Signing ad hoc, give codesign -r='designated => identifier \"$id\"' (docs/app-tooling/scratch-data/apply.md, step 3). If the project does that already, this build is from before: build it again"
 		continue
 		;;
 	esac
@@ -90,12 +102,13 @@ for app in "${apps[@]}"; do
 		fail "$app does not verify against its own requirement, $own"
 done
 
-# Every ordered pair. codesign exits 3 for "a valid signature that does not
-# meet the requirement"; anything else but 0 is no answer.
+# Every ordered pair from different arguments. codesign exits 3 for "a valid
+# signature that does not meet the requirement"; anything else but 0 is no
+# answer.
 for i in "${!apps[@]}"; do
 	[ -n "${requirements[i]}" ] || continue
 	for j in "${!apps[@]}"; do
-		[ "$i" != "$j" ] || continue
+		[ "${given[i]}" != "${given[j]}" ] || continue
 		status=0
 		codesign --verify -R="${requirements[i]}" "${apps[j]}" 2>/dev/null || status=$?
 		case "$status" in
