@@ -22,34 +22,34 @@ macOS with every build"). None of these steps needs a decision, launches the
 real app or deletes data. The code for each is in `apply.md`, step 3 (now in
 `docs/app-tooling/scratch-data/`).
 
-1. Only if the update stopped with "would overwrite preexisting files": the
-   project has a `scripts/check-signing.sh` or
-   `scripts/tests/check-signing-test.sh` of its own. Delete it, and what runs
-   it; commit; update again.
-2. **A script (`build.sh`) signs the real app.**
+1. **A script (`build.sh`) signs the real app.**
    a. Give its `codesign` the requirement when it signs ad hoc, and not when
       it signs with a certificate. The same for each app embedded in it.
-   b. After it, add `scripts/check-signing.sh --real "$APP"`. Keep an
+   b. After it, add `scripts/check-signing.sh --real "$APP"`; where the script
+      builds the scratch variant too, `--scratch "$APP"` for that one. Keep an
       existing `codesign --verify`, after that line.
    c. End the `build-scratch` target with
       `scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"`.
    d. If `build-scratch` signs the scratch app again after
       `make-scratch-app.sh`, add `-r` to that `codesign`. If it did so only to
       give the app a requirement, delete it.
-3. **`xcodebuild` builds the Mac app.** End the target that builds the real
+2. **`xcodebuild` builds the Mac app.** End the target that builds the real
    app with `scripts/check-signing.sh --real "$(APP)"`, and the scratch one
    with `scripts/check-signing.sh --scratch "$(SCRATCH_APP)"`. If the apps are
    signed to run locally (`CODE_SIGN_IDENTITY = -`), sign each again before
    its check, not through `OTHER_CODE_SIGN_FLAGS`; signed with a certificate,
-   not.
-4. **Check**, in this order (not all of `apply.md`'s Verify, and not `make
+   not. If no target builds the real app, or its certificate or profile is
+   not on this Mac, do only the scratch one, and record that the real app was
+   not checked. If the check says that a helper of the project's own has no
+   `ScratchBuild = YES`, set it in that target's Info.plist, as in the app's.
+3. **Check**, in this order (not all of `apply.md`'s Verify, and not `make
    scratch-reset`, which deletes scratch data):
    - the target that builds the real app, then the one that builds the
-     scratch app. Both exit 0 and print a `✓ signing:` line for each app.
-     Building the real app first also replaces a build from before this
-     change, which `run-scratch` would refuse;
-   - `codesign -dvvv "<app>" 2>&1 | grep ^CDHash=` for each; commit; build
-     both again; the `✓ signing:` lines are the same and the hashes are not;
+     scratch app. Both exit 0, and end with a `✓ signing:` line for each app
+     they check. Building the real app first also replaces a build from
+     before this change, which `run-scratch` would refuse;
+   - build both again: the requirements in those lines are the same. (Do not
+     compare `CDHash`: it changes only when the content did.)
    - `scripts/tests/check-signing-test.sh` ends `N passed, 0 failed`. Do not
      add it to `make test`: it tests an imported file;
    - `make run-scratch` exits 0. For an app that syncs, only if its builds

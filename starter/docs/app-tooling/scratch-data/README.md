@@ -175,7 +175,7 @@ the caller is sandboxed).
   one behind and still succeeds; for the scratch build `make run-scratch`
   then refuses, and for the real one only `make install`
   ([`mac-install`](https://github.com/tikitu/app-tooling/tree/main/patterns/mac-install)),
-  if its bundle id or signature is another app's.
+  if its bundle id, signature or requirement is another app's.
 - **It has no exception for a vendor's app that both builds embed** outside a
   framework: the check fails, because it is no scratch build and the two are
   one app to macOS. Only an

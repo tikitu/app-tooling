@@ -16,8 +16,8 @@
 #
 # 0. Refuses a scratch build (ScratchBuild = YES in its Info.plist, or a
 #    bundle id ending ".scratch"), and, with --bundle-id, an app whose
-#    Info.plist or signature has another id: it would be another app to
-#    macOS, on other data.
+#    Info.plist has another id. Refuses an app whose signature or designated
+#    requirement is not its own id's: it would be another app to macOS.
 # 1. Checks the built app's signature, and compares its CFBundleVersion with
 #    the installed copy's. A build number that has not risen is only a
 #    warning: the install goes ahead, but the Dock and Finder may keep
@@ -57,8 +57,8 @@ DEST="$DIR/$(basename "$SRC")"
 SRC_ID="$(plutil -extract CFBundleIdentifier raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" ||
 	{ echo "✗ $SRC has no CFBundleIdentifier; not installing it" >&2; exit 1; }
 SRC_SCRATCH="$(plutil -extract ScratchBuild raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" || SRC_SCRATCH=""
-case "$SRC_SCRATCH" in
-true | YES | yes | 1) echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2; exit 1 ;;
+case "$SRC_SCRATCH" in # as NSString.boolValue reads it
+[YyTt1-9]*) echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2; exit 1 ;;
 esac
 case "$(printf '%s' "$SRC_ID" | tr '[:upper:]' '[:lower:]')" in
 *.scratch) echo "✗ $SRC has a scratch build's bundle id, $SRC_ID; not installing it" >&2; exit 1 ;;
@@ -72,6 +72,21 @@ codesign --verify --deep --strict "$SRC" || { echo "✗ $SRC fails its signature
 # macOS goes by the identifier in the signature, which can differ.
 codesign --verify -R="identifier \"$SRC_ID\"" "$SRC" 2>/dev/null ||
 	{ echo "✗ $SRC is not signed as $SRC_ID, its bundle id; not installing it" >&2; exit 1; }
+# And by the designated requirement, which codesign --verify does not compare
+# with the app unless told to. A cdhash names this build, so no other app.
+# More than the id is right from a certificate, never ad hoc.
+SRC_REQ="$(codesign -d -r- "$SRC" 2>/dev/null | sed -nE 's/^(# )?designated => //p')"
+SRC_ONLY_ID="$(csreq -r="identifier \"$SRC_ID\"" -t)"
+SRC_SIGNATURE="$(codesign -d -vv "$SRC" 2>&1)"
+SRC_REQ_OK=no
+case "$SRC_REQ" in
+*'cdhash H"'* | "$SRC_ONLY_ID") SRC_REQ_OK=yes ;;
+*"$SRC_ONLY_ID"*) case "$SRC_SIGNATURE" in *"Signature=adhoc"*) ;; *) SRC_REQ_OK=yes ;; esac ;;
+esac
+if [ "$SRC_REQ_OK" = no ] || ! codesign --verify -R="$SRC_REQ" "$SRC" 2>/dev/null; then
+	echo "✗ $SRC has a designated requirement that is not its own, for $SRC_ID: ${SRC_REQ:-none}; not installing it" >&2
+	exit 1
+fi
 
 # Up to three dot-separated integers, compared part by part, as macOS and
 # App Store Connect compare CFBundleVersion. Exit 0 when $1 > $2.

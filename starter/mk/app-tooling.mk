@@ -62,9 +62,17 @@ app-tooling-check: app-tooling-verify
 # imported file has been changed here (app-tooling-verify): an update would
 # overwrite the change, and there is deliberately no merge. Needs a clean
 # tree, so the update is a diff of its own; changing `reup:` first, to move
-# to another release, is allowed.
+# to another release, is allowed. A reup that fails has already moved `rev:`,
+# with which the next update would refuse to start, so peru.yaml is put back.
 app-tooling-update: app-tooling-verify
-	@$(_app_tooling_peru) reup --no-overrides
+	@cp peru.yaml .peru/peru.yaml.before
+	@$(_app_tooling_peru) reup --no-overrides || { \
+	  cp .peru/peru.yaml.before peru.yaml; \
+	  echo "✗ the update stopped, for the reason above; peru.yaml is as it was."; \
+	  echo "  For \"would overwrite preexisting files\", see \"Updating\" in"; \
+	  echo "  docs/app-tooling/pattern-imports/README.md."; \
+	  exit 1; \
+	}
 	@git status --short -- .
 	@echo "→ the catch-up steps: CHANGELOG entries this update added"
 	@git --no-pager diff -- 'docs/app-tooling/*/CHANGELOG.md'
