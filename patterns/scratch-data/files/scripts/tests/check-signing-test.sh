@@ -98,6 +98,10 @@ bundle takesnumber "$ID"
 plutil -insert ScratchBuild -string " +01" takesnumber.app/Contents/Info.plist
 sign takesnumber "identifier \"$ID\""
 expect "and as a number with a sign" 1 "takesnumber.app is given as (part of) the real app, but its Info.plist" --real takesnumber.app
+bundle "nearly Scratch" "$ID.scratch"
+plutil -insert ScratchBuild -string "0 1" "nearly Scratch.app/Contents/Info.plist"
+sign "nearly Scratch" "identifier \"$ID.scratch\""
+expect "a scratch build whose key Swift reads as no" 1 "Info.plist has no ScratchBuild = YES" --scratch "nearly Scratch.app"
 expect "the scratch build has the real bundle id" 1 "does not end \".scratch\"" --scratch takeskey.app
 expect "the scratch build has no ScratchBuild = YES" 1 "takesid.app is given as a scratch build, but its Info.plist" --scratch takesid.app
 expect "the real app given as the scratch build" 1 "does not end \".scratch\"" --scratch real.app
