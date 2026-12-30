@@ -149,3 +149,14 @@ and relies on scroll views to inset themselves; panes inside `HSplitView`,
 `VSplitView` or `NavigationSplitView` never do, so once the window gains a split view the last row,
 scrolled to the end, is under the bar. Do not "tidy" it into an inset
 (SwiftUI rules §2.6).
+
+## A public `some View` around `popover` does not link in a release build
+
+SwiftUI compiles `popover` into whoever calls it (`@export(implementation)` in
+its interface), so SwiftUI has no symbol for the type it returns. A release
+build looks through a `some View` returned by another package, and the Mac
+package then asks the linker for a symbol that is nowhere: "opaque type
+descriptor for … popover". Debug builds are fine. `ActionMenuPopover` in
+`Action menu.swift` keeps the popover inside a view modifier for that reason,
+and `make check` links a release build. Other SwiftUI functions marked the same
+way can do this too.

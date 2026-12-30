@@ -62,12 +62,28 @@ extension View {
     /// Offers the action menu beside a row while `anchor` is that row.
     public func actionMenu<Row: Hashable>(
         at row: Row, anchor: Binding<Row?>, @ViewBuilder menu: @escaping () -> ActionMenu
-    ) -> some View {
-        popover(
-            isPresented: Binding(
-                get: { anchor.wrappedValue == row },
-                set: { isOpen in
-                    if !isOpen, anchor.wrappedValue == row { anchor.wrappedValue = nil }
-                }), arrowEdge: .trailing, content: menu)
+    ) -> some View { modifier(ActionMenuPopover(row: row, anchor: anchor, menu: menu)) }
+}
+
+/// A modifier of its own, to keep the popover's type inside this module.
+/// Without that, a release build does not link (`docs/gotchas.md`).
+private struct ActionMenuPopover<Row: Hashable>: ViewModifier {
+    let row: Row
+    @Binding
+    var anchor: Row?
+    @ViewBuilder
+    let menu: () -> ActionMenu
+
+    func body(content: Content) -> some View {
+        content.popover(isPresented: $anchor[is: row], arrowEdge: .trailing, content: menu)
+    }
+}
+
+extension Optional where Wrapped: Hashable {
+    /// Whether this is `value`. Setting it to false clears it, unless another
+    /// value has taken its place.
+    fileprivate subscript(is value: Wrapped) -> Bool {
+        get { self == value }
+        set { if !newValue, self == value { self = nil } }
     }
 }

@@ -31,7 +31,7 @@ need it, and `make deps` checks it. There is no Xcode project:
 SwiftPM builds it and `build.sh` bundles and signs it, ad-hoc by default.
 
 ```sh
-make check           # compile (fast gate)
+make check           # compile, debug and release (no .app)
 make test            # the test suite
 make run             # build and launch, in front
 make run-background  # build and launch behind whatever has focus
