@@ -22,6 +22,11 @@ summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
 - **The starter's `build.sh` and `build-scratch`** do this. Steps for
   projects made from the starter are from now on in `pattern-imports`'
   changelog, which `make app-tooling-update` prints; this file it does not.
+- **The starter's release build links again, and `make check` makes one.**
+  The action menu's popover had a type that a release build could not link;
+  debug builds were fine, so nothing showed it. An app made from the starter:
+  let its `check` build release too, and if that fails to link, make the same
+  change (the steps are in `pattern-imports`' changelog).
 
 ## v0.13.0 (2026-12-09)
 
