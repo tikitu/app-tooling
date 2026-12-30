@@ -23,8 +23,11 @@ A project made from the starter (it has a `build.sh` and a `Makefile` with
 - Optional, documentation only: copy the section "An ad hoc signature makes
   every build another app to macOS" from
   <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
-  into the project's own `docs/gotchas.md`, anywhere in it. (It is at that
-  link once this is released.)
+  into the project's own `docs/gotchas.md`, anywhere in it, unless it is
+  already there. If the section is not at that link, this is not released
+  yet: take `starter/docs/gotchas.md` at the commit in the project's
+  `peru.yaml` (`rev:`), from the app-tooling checkout or branch the update
+  read (`git show <rev>:starter/docs/gotchas.md` there), or leave this out.
 - Optional, from v0.12.0, where it was not printed: `make deps` refuses a
   Swift older than 6.4 (Xcode 27) with a message that says so, rather than
   failing deep in SwiftPM. It is `MIN_SWIFT` and its check in the `deps`
@@ -54,19 +57,21 @@ popover as a public `some View`; it is now inside a view modifier. To do:
    that is `actionMenu` in `Packages/<App>Kit/Sources/UI/Action menu.swift`:
    take `actionMenu`, `ActionMenuPopover` and the `Optional` extension below
    it from
-   <https://github.com/tikitu/app-tooling/blob/main/starter/Packages/StarterKit/Sources/UI/Action%20menu.swift>
-   keeping any parameters of the project's own. Give any other such function a private `ViewModifier` in the same way:
-   the function returns `modifier(…)`, and only the modifier's `body` calls
-   SwiftUI's. Then run `make check` again; any other failure is not this one.
-3. Only if step 2 found something to fix, now or before: copy the section "A public `some View` around `popover` does not link in a
-   release build" from
+   <https://github.com/tikitu/app-tooling/blob/main/starter/Packages/StarterKit/Sources/UI/Action%20menu.swift>,
+   keeping any parameters of the project's own. Give any other such function
+   a private `ViewModifier` in the same way: the function returns
+   `modifier(…)`, and only the modifier's `body` calls SwiftUI's. Then run `make check` again; any other failure is not this one.
+3. Only if step 2 found something to fix, or this project fixed it before,
+   and its `docs/gotchas.md` does not describe the trap yet: copy the section
+   "A public `some View` around `popover` does not link in a release build"
+   from
    <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
    into the project's `docs/gotchas.md`, naming the project's own function if
    it is not `actionMenu`.
 
-Both links work once this is released. Before that, take the files at the
-commit in the project's `peru.yaml` (`rev:`), from the checkout or branch the
-update read.
+Both links in these steps work once this is released. Before that, take the
+files at the commit in the project's `peru.yaml` (`rev:`), from the
+app-tooling checkout or branch the update read.
 
 None of this launches the app.
 

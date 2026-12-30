@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+*Before these steps, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md`, which this update may have
+changed.*
+
 **An ad hoc build keeps its identity from one build to the next, and the
 scratch build's is never the real app's.** macOS took every ad hoc build for
 another app, because its signature's requirement was the hash of that build:

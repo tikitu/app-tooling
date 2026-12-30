@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+*Before these steps, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md`, which this update may have
+changed.*
+
 **`make install` refuses an app that is not the one the project names**: a
 scratch build (`ScratchBuild = YES`, or a bundle id ending `.scratch`), or an
 app whose `Info.plist`, signature or designated requirement is for another id
