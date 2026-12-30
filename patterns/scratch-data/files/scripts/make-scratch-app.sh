@@ -165,7 +165,7 @@ find "$built/Contents" -type d -name '*.app' | awk -F/ '{ print NF "\t" $0 }' |
 done
 make_scratch "$built"
 codesign --verify --strict "$built"
-"$check_signing" "$real" "$built" ||
+"$check_signing" --real "$real" --scratch "$built" ||
 	fail "$scratch is not made: macOS must keep it apart from $real, and know both again after a rebuild"
 
 rm -rf "$scratch"

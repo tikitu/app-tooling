@@ -22,7 +22,8 @@ cd "$TMP"
 
 ID="com.example.MyApp"
 
-# bundle <path without .app> <bundle id>: makes it, unsigned.
+# bundle <path without .app> <bundle id> [scratch]: makes it, unsigned; with
+# "scratch", with ScratchBuild = YES.
 bundle() {
 	mkdir -p "$1.app/Contents/MacOS"
 	cp /usr/bin/true "$1.app/Contents/MacOS/main"
@@ -31,6 +32,7 @@ bundle() {
 	plutil -insert CFBundleIdentifier -string "$2" "$plist"
 	plutil -insert CFBundleExecutable -string main "$plist"
 	plutil -insert CFBundlePackageType -string APPL "$plist"
+	[ "${3:-}" != scratch ] || plutil -insert ScratchBuild -bool YES "$plist"
 }
 
 # sign <path without .app> <requirement | default> [codesign options]
@@ -44,11 +46,13 @@ sign() {
 	fi
 }
 
+# <name> <bundle id> <requirement>
 make_app() { bundle "$1" "$2" && sign "$1" "$3"; }
+make_scratch() { bundle "$1" "$2" scratch && sign "$1" "$3"; }
 
 PASSED=0
 FAILED=0
-# expect <description> <exit status> <text its output must have> <bundles...>
+# expect <description> <exit status> <text its output must have> <arguments...>
 expect() {
 	local description="$1" expected="$2" text="$3"
 	shift 3
@@ -69,53 +73,77 @@ expect_run() {
 }
 
 make_app real "$ID" "identifier \"$ID\""
-make_app "real Scratch" "$ID.scratch" "identifier \"$ID.scratch\""
-expect "real and scratch, each by its own id" 0 "✓ signing: real Scratch.app" real.app "real Scratch.app"
-expect "the real app alone" 0 "✓ signing: real.app" real.app
+make_scratch "real Scratch" "$ID.scratch" "identifier \"$ID.scratch\""
+expect "real and scratch, each by its own id" 0 "✓ signing: scratch: real Scratch.app" --real real.app --scratch "real Scratch.app"
+expect "the real app alone" 0 "✓ signing: real: real.app" --real real.app
+expect "the scratch build alone" 0 "✓ signing: scratch: real Scratch.app" --scratch "real Scratch.app"
 make_app plain MyApp 'identifier "MyApp"'
-expect "an id codesign prints without quotes" 0 "✓ signing: plain.app" plain.app
-
+expect "an id codesign prints without quotes" 0 "✓ signing: real: plain.app" --real plain.app
 expect "an app signed with a certificate" 0 "TextEdit.app: identifier \"com.apple.TextEdit\" and anchor" \
-	/System/Applications/TextEdit.app real.app
+	--real /System/Applications/TextEdit.app --scratch "real Scratch.app"
+
+# Each app is the kind of build it is given as, even alone and well signed.
+make_app takesid "$ID.scratch" "identifier \"$ID.scratch\""
+expect "the real app has the scratch bundle id" 1 "takesid.app is given as (part of) the real app, but its bundle id" --real takesid.app
+make_app takescase "$ID.Scratch" "identifier \"$ID.Scratch\""
+expect "in another case" 1 "takescase.app is given as (part of) the real app, but its bundle id" --real takescase.app
+expect "the real app is a scratch build" 1 "has ScratchBuild = YES" --real "real Scratch.app"
+make_scratch takeskey "$ID" "identifier \"$ID\""
+expect "the real app has ScratchBuild = YES" 1 "takeskey.app is given as (part of) the real app, but its Info.plist" --real takeskey.app
+expect "the scratch build has the real bundle id" 1 "does not end \".scratch\"" --scratch takeskey.app
+expect "the scratch build has no ScratchBuild = YES" 1 "takesid.app is given as a scratch build, but its Info.plist" --scratch takesid.app
+expect "the real app given as the scratch build" 1 "does not end \".scratch\"" --scratch real.app
 
 make_app hash "$ID" default
-expect "the real app falls back to a cdhash" 1 "hash.app is another app to macOS with every build" hash.app "real Scratch.app"
-make_app "hash Scratch" "$ID.scratch" default
-expect "the scratch build falls back to a cdhash" 1 "hash Scratch.app is another app to macOS with every build" real.app "hash Scratch.app"
+expect "the real app falls back to a cdhash" 1 "hash.app is another app to macOS with every build" --real hash.app --scratch "real Scratch.app"
+make_scratch "hash Scratch" "$ID.scratch" default
+expect "the scratch build falls back to a cdhash" 1 "hash Scratch.app is another app to macOS with every build" --real real.app --scratch "hash Scratch.app"
 
 make_app same "$ID" "identifier \"$ID\""
-expect "two apps with one requirement" 1 "same.app would pass for real.app" real.app same.app
-expect "and the other way round" 1 "real.app would pass for same.app" real.app same.app
+expect "two apps with one requirement" 1 "same.app would pass for real.app" --real real.app --real same.app
+expect "and the other way round" 1 "real.app would pass for same.app" --real real.app --real same.app
 
-make_app inherits "$ID.scratch" "identifier \"$ID\""
-expect "the scratch build has the real app's requirement" 1 "must have the requirement identifier \"$ID.scratch\"" real.app inherits.app
+make_scratch inherits "$ID.scratch" "identifier \"$ID\""
+expect "the scratch build has the real app's requirement" 1 "must have the requirement identifier \"$ID.scratch\"" --real real.app --scratch inherits.app
 make_app wide "$ID" "identifier \"$ID\" or identifier \"$ID.scratch\""
-expect "the scratch build meets the real app's requirement" 1 "real Scratch.app would pass for wide.app" wide.app "real Scratch.app"
-make_app "wide Scratch" "$ID.scratch" "identifier \"$ID\" or identifier \"$ID.scratch\""
-expect "the real app meets the scratch build's requirement" 1 "real.app would pass for wide Scratch.app" real.app "wide Scratch.app"
+expect "the scratch build meets the real app's requirement" 1 "real Scratch.app would pass for wide.app" --real wide.app --scratch "real Scratch.app"
+make_scratch "wide Scratch" "$ID.scratch" "identifier \"$ID\" or identifier \"$ID.scratch\""
+expect "the real app meets the scratch build's requirement" 1 "real.app would pass for wide Scratch.app" --real real.app --scratch "wide Scratch.app"
 
 # macOS goes by the identifier in the signature. Here the Info.plist and the
-# requirement say scratch, and the signature still says the real app.
-bundle signedas "$ID.scratch"
-sign signedas "identifier \"$ID.scratch\"" --identifier "$ID"
-expect "a scratch build signed as the real app" 1 "signedas.app would pass for real.app" real.app signedas.app
+# requirement say one app, and the signature the other.
+bundle "signedas Scratch" "$ID.scratch" scratch
+sign "signedas Scratch" "identifier \"$ID.scratch\"" --identifier "$ID"
+expect "a scratch build signed as the real app" 1 "signedas Scratch.app would pass for real.app" --real real.app --scratch "signedas Scratch.app"
+expect "and alone" 1 "signedas Scratch.app does not verify against its own requirement" --scratch "signedas Scratch.app"
+bundle signedas "$ID"
+sign signedas "identifier \"$ID\"" --identifier "$ID.scratch"
+expect "a real app signed as the scratch build" 1 "signedas.app does not verify against its own requirement" --real signedas.app
 
 # Embedded apps count as much as the app around them.
-nested() { # <name> <bundle id> <requirement of the helper>
-	bundle "$1" "$2"
+# nested <name> <bundle id> <helper's bundle id> <helper's requirement | default> [scratch]
+nested() {
+	bundle "$1" "$2" "${5:-}"
 	mkdir -p "$1.app/Contents/Library/LoginItems"
-	make_app "$1.app/Contents/Library/LoginItems/Helper" "$2.helper" "$3"
+	bundle "$1.app/Contents/Library/LoginItems/Helper" "$3" "${5:-}"
+	sign "$1.app/Contents/Library/LoginItems/Helper" "$4"
 	sign "$1" "identifier \"$2\""
 }
-nested outer "$ID" "identifier \"$ID.helper\""
-expect "an embedded helper by its own id" 0 "LoginItems/Helper.app: identifier \"$ID.helper\"" outer.app "real Scratch.app"
-nested outerhash "$ID" default
-expect "an embedded helper falls back to a cdhash" 1 "Helper.app is another app to macOS" outerhash.app
-bundle "outer Scratch" "$ID.scratch"
-mkdir -p "outer Scratch.app/Contents/Library/LoginItems"
-make_app "outer Scratch.app/Contents/Library/LoginItems/Helper" "$ID.helper" "identifier \"$ID.helper\""
-sign "outer Scratch" "identifier \"$ID.scratch\""
-expect "the scratch build embeds the real helper" 1 "would pass for outer.app/Contents/Library/LoginItems/Helper.app" outer.app "outer Scratch.app"
+nested outer "$ID" "$ID.helper" "identifier \"$ID.helper\""
+expect "an embedded helper by its own id" 0 "LoginItems/Helper.app: identifier \"$ID.helper\"" --real outer.app --scratch "real Scratch.app"
+nested "outer Scratch" "$ID.scratch" "$ID.helper.scratch" "identifier \"$ID.helper.scratch\"" scratch
+expect "a scratch helper, .scratch last" 0 "✓ signing: scratch: outer Scratch.app/Contents/Library" --real outer.app --scratch "outer Scratch.app"
+nested "within Scratch" "$ID.scratch" "$ID.scratch.helper" "identifier \"$ID.scratch.helper\"" scratch
+expect "a scratch helper, named under the scratch app" 0 "✓ signing: scratch: within Scratch.app/Contents/Library" --real outer.app --scratch "within Scratch.app"
+nested outerhash "$ID" "$ID.helper" default
+expect "an embedded helper falls back to a cdhash" 1 "Helper.app is another app to macOS" --real outerhash.app
+nested "borrows Scratch" "$ID.scratch" "$ID.helper" "identifier \"$ID.helper\"" scratch
+expect "the scratch build embeds the real helper" 1 "would pass for outer.app/Contents/Library/LoginItems/Helper.app" --real outer.app --scratch "borrows Scratch.app"
+expect "and alone" 1 "neither ends \".scratch\" nor starts with $ID.scratch." --scratch "borrows Scratch.app"
+nested lends "$ID" "$ID.helper.scratch" "identifier \"$ID.helper.scratch\""
+expect "the real app embeds the scratch helper" 1 "Helper.app is given as (part of) the real app" --real lends.app
+nested lendsunder "$ID" "$ID.scratch.helper" "identifier \"$ID.scratch.helper\""
+expect "and one named under the scratch app" 1 "Helper.app is given as (part of) the real app" --real lendsunder.app
 
 # Two helpers of one app may share an id.
 bundle twins "$ID"
@@ -123,53 +151,48 @@ mkdir -p twins.app/Contents/Frameworks
 make_app "twins.app/Contents/Frameworks/Helper GPU" "$ID.helper" "identifier \"$ID.helper\""
 make_app "twins.app/Contents/Frameworks/Helper Renderer" "$ID.helper" "identifier \"$ID.helper\""
 sign twins "identifier \"$ID\""
-expect "two helpers of one app with one id" 0 "✓ signing: twins.app/Contents/Frameworks/Helper GPU.app" twins.app "real Scratch.app"
+expect "two helpers of one app with one id" 0 "twins.app/Contents/Frameworks/Helper GPU.app: identifier" --real twins.app --scratch "real Scratch.app"
 
 bundle framed "$ID"
 mkdir -p framed.app/Contents/Resources/Kit.framework
 make_app framed.app/Contents/Resources/Kit.framework/Updater org.example.updater default
 sign framed "identifier \"$ID\""
 expect "an app inside a framework is listed, not checked" 0 \
-	"not checked, inside a framework: framed.app/Contents/Resources/Kit.framework/Updater.app" framed.app
+	"not checked, inside a framework: framed.app/Contents/Resources/Kit.framework/Updater.app" --real framed.app
 
 # No answer is not a pass.
-bundle unsigned "$ID.scratch"
+bundle unsigned "$ID.scratch" scratch
 rm unsigned.app/Contents/MacOS/main
 printf '#!/bin/sh\n' >unsigned.app/Contents/MacOS/main
 chmod +x unsigned.app/Contents/MacOS/main
-expect "an unsigned app" 1 "cannot read its signature" real.app unsigned.app
-make_app damaged "$ID.scratch" "identifier \"$ID.scratch\""
+expect "an unsigned app" 1 "cannot read its signature" --real real.app --scratch unsigned.app
+make_scratch damaged "$ID.scratch" "identifier \"$ID.scratch\""
 plutil -insert Changed -bool YES damaged.app/Contents/Info.plist
-expect "an app changed after signing" 1 "cannot tell whether damaged.app would pass for real.app" real.app damaged.app
-expect "no such app" 1 "missing.app is not an app bundle" missing.app
+expect "an app changed after signing" 1 "cannot tell whether damaged.app would pass for real.app" --real real.app --scratch damaged.app
+expect "no such app" 1 "missing.app is not an app bundle" --real missing.app
 expect "no arguments" 2 "Usage:"
+expect "an app without its role" 2 "Usage:" real.app
+expect "a role without its app" 2 "Usage:" --real real.app --scratch
 
-# `make run-scratch`: the same check, and a scratch bundle id even where there
-# is no real app to compare with.
+# `make run-scratch`: the same check, also where there is no real app to
+# compare with.
 mkdir bin
 printf '#!/bin/sh\necho "stub open: $*"\n' >bin/open
 chmod +x bin/open
 ln -s "$ROOT/scripts" scripts
 ln -s "$ROOT/mk" mk
 printf 'SCRATCH_BUILD := built\nbuilt:\ninclude mk/scratch-data.mk\n' >Makefile
-scratch() { # <name> <bundle id> <requirement>
-	bundle "$1" "$2"
-	plutil -insert ScratchBuild -bool YES "$1.app/Contents/Info.plist"
-	sign "$1" "$3"
-}
 run_scratch() { env PATH="$TMP/bin:$PATH" make run-scratch "$@"; }
-scratch "run Scratch" "$ID.scratch" "identifier \"$ID.scratch\""
-expect_run "run-scratch, beside the real app" 0 "stub open: -g -n run Scratch.app" \
-	run_scratch APP=real.app "SCRATCH_APP=run Scratch.app"
-expect_run "run-scratch, the real app not built" 0 "stub open: -g -n run Scratch.app" \
-	run_scratch APP=notbuilt.app "SCRATCH_APP=run Scratch.app"
-scratch "posing Scratch" "$ID" "identifier \"$ID\""
-expect_run "run-scratch, the real app's id, the real app not built" 2 "does not end \".scratch\"; not launching" \
-	run_scratch APP=notbuilt.app "SCRATCH_APP=posing Scratch.app"
-scratch "hashed Scratch" "$ID.scratch" default
-expect_run "run-scratch, a cdhash" 2 "not launching hashed Scratch.app" run_scratch "SCRATCH_APP=hashed Scratch.app"
+expect_run "run-scratch, beside the real app" 0 "stub open: -g -n real Scratch.app" \
+	run_scratch APP=real.app "SCRATCH_APP=real Scratch.app"
+expect_run "run-scratch, the real app not built" 0 "stub open: -g -n real Scratch.app" \
+	run_scratch APP=notbuilt.app "SCRATCH_APP=real Scratch.app"
+expect_run "run-scratch, the real app's id, the real app not built" 2 "not launching takeskey.app" \
+	run_scratch APP=notbuilt.app SCRATCH_APP=takeskey.app
+expect_run "run-scratch, a cdhash" 2 "not launching hash Scratch.app" run_scratch "SCRATCH_APP=hash Scratch.app"
 expect_run "run-scratch, an old build of the real app" 2 "build it again" \
-	run_scratch APP=hash.app "SCRATCH_APP=run Scratch.app"
+	run_scratch APP=hash.app "SCRATCH_APP=real Scratch.app"
+expect_run "run-scratch, the real app" 2 "is not a scratch build" run_scratch APP=real.app SCRATCH_APP=real.app
 
 echo "$PASSED passed, $FAILED failed"
 [ "$FAILED" = 0 ]

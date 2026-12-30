@@ -9,11 +9,15 @@
 # docs/app-tooling/mac-install/ says what it is for.
 #
 # Usage:
-#   scripts/mac-install.sh [--dir <dir>] <built .app>
+#   scripts/mac-install.sh [--dir <dir>] [--bundle-id <id>] <built .app>
 #
 # Installs as <dir>/<the bundle's own name>, <dir> being /Applications
 # unless given. In order:
 #
+# 0. Refuses a scratch build (ScratchBuild = YES in its Info.plist, or a
+#    bundle id ending ".scratch"), and, with --bundle-id, an app whose
+#    Info.plist or signature has another id: it would be another app to
+#    macOS, on other data.
 # 1. Checks the built app's signature, and compares its CFBundleVersion with
 #    the installed copy's. A build number that has not risen is only a
 #    warning: the install goes ahead, but the Dock and Finder may keep
@@ -32,12 +36,17 @@ set -euo pipefail
 
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
+USAGE="usage: mac-install.sh [--dir <dir>] [--bundle-id <id>] <built .app>"
 DIR=/Applications
-if [ "${1:-}" = "--dir" ]; then
-	DIR="${2:?usage: mac-install.sh [--dir <dir>] <built .app>}"
-	shift 2
-fi
-SRC="${1:?usage: mac-install.sh [--dir <dir>] <built .app>}"
+BUNDLE_ID=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--dir) DIR="${2:?$USAGE}"; shift 2 ;;
+	--bundle-id) BUNDLE_ID="${2:?$USAGE}"; shift 2 ;;
+	*) break ;;
+	esac
+done
+SRC="${1:?$USAGE}"
 SRC="${SRC%/}"
 [ -d "$SRC" ] && [ -f "$SRC/Contents/Info.plist" ] || { echo "✗ no app at $SRC — did the build fail?" >&2; exit 1; }
 [ -d "$DIR" ] || { echo "✗ no directory $DIR to install into" >&2; exit 1; }
@@ -45,7 +54,24 @@ DIR="$(cd "$DIR" && pwd -P)"
 DEST="$DIR/$(basename "$SRC")"
 [ "$(cd "$SRC" && pwd -P)" != "$DEST" ] || { echo "✗ $SRC is already the installed copy" >&2; exit 1; }
 
+SRC_ID="$(plutil -extract CFBundleIdentifier raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" ||
+	{ echo "✗ $SRC has no CFBundleIdentifier; not installing it" >&2; exit 1; }
+SRC_SCRATCH="$(plutil -extract ScratchBuild raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" || SRC_SCRATCH=""
+case "$SRC_SCRATCH" in
+true | YES | yes | 1) echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2; exit 1 ;;
+esac
+case "$(printf '%s' "$SRC_ID" | tr '[:upper:]' '[:lower:]')" in
+*.scratch) echo "✗ $SRC has a scratch build's bundle id, $SRC_ID; not installing it" >&2; exit 1 ;;
+esac
+if [ -n "$BUNDLE_ID" ] && [ "$SRC_ID" != "$BUNDLE_ID" ]; then
+	echo "✗ $SRC has the bundle id $SRC_ID, not $BUNDLE_ID (MAC_INSTALL_BUNDLE_ID); not installing it" >&2
+	exit 1
+fi
+
 codesign --verify --deep --strict "$SRC" || { echo "✗ $SRC fails its signature check; not installing it" >&2; exit 1; }
+# macOS goes by the identifier in the signature, which can differ.
+codesign --verify -R="identifier \"$SRC_ID\"" "$SRC" 2>/dev/null ||
+	{ echo "✗ $SRC is not signed as $SRC_ID, its bundle id; not installing it" >&2; exit 1; }
 
 # Up to three dot-separated integers, compared part by part, as macOS and
 # App Store Connect compare CFBundleVersion. Exit 0 when $1 > $2.

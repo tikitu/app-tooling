@@ -1,5 +1,17 @@
 # mac-install changelog
 
+## Unreleased
+
+**`make install` refuses an app that is not the one the project names**: a
+scratch build (`ScratchBuild = YES`, or a bundle id ending `.scratch`), or an
+app whose `Info.plist` or signature has another id than
+`MAC_INSTALL_BUNDLE_ID`. Installed, it would be another app to macOS, on
+other data. The files arrive with the update. To check, without installing:
+build the target `MAC_INSTALL_BUILD` names, and compare `plutil -extract
+CFBundleIdentifier raw "<MAC_INSTALL_APP>/Contents/Info.plist"` with
+`MAC_INSTALL_BUNDLE_ID` in the `Makefile`. If they differ, the app's is
+right, unless it is a scratch build's: correct the variable.
+
 ## v0.7.0 (2026-11-02)
 
 First version, from an app whose installed build had always been `1` and

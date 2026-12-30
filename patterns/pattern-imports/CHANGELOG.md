@@ -1,5 +1,30 @@
 # pattern-imports changelog
 
+## Unreleased
+
+**Steps for projects made from the starter are now printed by the update.**
+They were only in app-tooling's root `CHANGELOG.md`, which
+`make app-tooling-update` does not show; from now on they are in this file.
+
+A project made from the starter (it has a `build.sh` and a `Makefile` with
+`make deps`), for this release:
+
+- `build.sh` and `build-scratch` change as `scratch-data`'s entry says.
+  Nothing more is needed for them.
+- Optional, documentation only: copy the section "An ad hoc signature makes
+  every build another app to macOS" from
+  <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
+  into the project's own `docs/gotchas.md`.
+- Optional, from v0.12.0, where it was not printed: `make deps` refuses a
+  Swift older than 6.4 (Xcode 27) with a message that says so, rather than
+  failing deep in SwiftPM. It is `MIN_SWIFT` and its check in the `deps`
+  target of
+  <https://github.com/tikitu/app-tooling/blob/main/starter/Makefile>.
+
+The README says which checks an update needs (those the entry names, and
+nothing that deletes data), how to follow a branch in a local checkout, and
+how to tell whether the commit a project is at is published. Nothing to do.
+
 ## v0.2.0 (2026-10-20)
 
 **Every project with Swift packages, starter or not: Xcode 27.** On

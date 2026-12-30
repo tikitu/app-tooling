@@ -12,7 +12,10 @@ patterns is in `patterns/pattern-imports/README.md`; how to write one, in
 * **Every change a project must act on gets a changelog entry**, under
   `## Unreleased`, in the changed pattern's `CHANGELOG.md` and in the root
   `CHANGELOG.md`. Say what a project that already has the pattern must do,
-  not only what changed.
+  not only what changed, so that an agent can do it with nobody to ask: name
+  the checks to run, none of which may delete data. `make app-tooling-update`
+  prints the patterns' changelogs and not the root one, so steps for projects
+  made from the starter go in `pattern-imports`' entry.
 
 * **A shared file changes here, not in a project's copy.** If a project
   needs something different, make it a parameter.

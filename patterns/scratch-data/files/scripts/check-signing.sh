@@ -7,62 +7,108 @@
 # (https://github.com/tikitu/app-tooling). Never edit it here: the change
 # belongs in app-tooling. docs/app-tooling/scratch-data/ says how to use it.
 #
-# Usage: scripts/check-signing.sh <MyApp.app> [<MyApp Scratch.app> ...]
+# Usage: scripts/check-signing.sh [--real <MyApp.app>] [--scratch <MyApp Scratch.app>]
 #
-# macOS knows an app by its signature's designated requirement. Each bundle
-# given, and every app embedded in it, must have one that:
+# Either one alone, or both (each may be given more than once). Each app must
+# be what it is given as:
+#   --scratch  its bundle id ends ".scratch" and it has ScratchBuild = YES; an
+#              app embedded in it has an id that ends ".scratch" or starts with
+#              the scratch app's own id and a dot;
+#   --real     neither, whatever the case of its id; nor has any app embedded
+#              in it.
+# macOS knows an app by its signature's designated requirement. Each app, and
+# every app embedded in it, must have one that:
 #   - is not a cdhash, which names that one build and no other;
 #   - names the bundle's own CFBundleIdentifier, and is met by the bundle;
 #   - signed ad hoc: is `identifier "<bundle id>"` and nothing else;
 #     signed with a certificate: is more than that, since the certificate
 #     belongs in it (codesign's default does this);
-#   - nothing in another of the bundles given meets: the scratch build must
-#     never pass for the real app, nor the real app for the scratch build.
-#     (Two helpers of one app may share an id.)
+#   - nothing in another of the apps given meets: the scratch build must never
+#     pass for the real app, nor the real app for the scratch build. (Two
+#     helpers of one app may share an id.)
 # Apps inside frameworks are taken for someone else's: listed, not checked.
 # A signature that cannot be read or verified fails: it never counts as "does
 # not meet it".
 #
-# Exit 0 when every bundle passes, 1 when any fails, 2 for a usage error.
+# Exit 0 when every app passes, 1 when any fails, 2 for a usage error.
 set -euo pipefail
 
-usage() { sed -n '3,26p' "$0" >&2; exit 2; }
-[ $# -ge 1 ] || usage
+usage() { sed -n '3,33p' "$0" >&2; exit 2; }
 
 FAILED=0
 fail() { echo "✗ signing: $*" >&2; FAILED=1; }
 
-# apps[i] is, or is embedded in, argument number given[i].
+plist_get() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+
+# apps[i] is, or is embedded in, the app tops[i], which is argument number
+# given[i] and has the role roles[i].
 apps=()
+tops=()
+roles=()
 given=()
 argument=0
-for app in "$@"; do
+add() { apps+=("$1"); tops+=("$2"); roles+=("$3"); given+=("$argument"); }
+[ $# -ge 1 ] || usage
+while [ $# -gt 0 ]; do
+	[ $# -ge 2 ] || usage
+	case "$1" in
+	--real) role=real ;;
+	--scratch) role=scratch ;;
+	*) usage ;;
+	esac
+	app="${2%/}"
+	shift 2
 	argument=$((argument + 1))
-	app="${app%/}"
 	[ -f "$app/Contents/Info.plist" ] || { fail "$app is not an app bundle"; continue; }
-	apps+=("$app")
-	given+=("$argument")
+	add "$app" "$app" "$role"
 	while IFS= read -r nested; do
 		case "${nested#"$app/"}" in
 		*.framework/*) echo "  signing: not checked, inside a framework: $nested" ;;
-		*)
-			apps+=("$nested")
-			given+=("$argument")
-			;;
+		*) add "$nested" "$app" "$role" ;;
 		esac
 	done < <(find "$app/Contents" -type d -name '*.app')
 done
 [ "$FAILED" = 0 ] || exit 1
 
+# Is the bundle, by its Info.plist, the kind of build it is given as?
+check_role() { # <app> <its bundle id> <the app it is in> <role>
+	local app="$1" id="$2" top="$3" role="$4" top_id key lower
+	key="$(plist_get "$app" ScratchBuild)" || key=""
+	case "$key" in true | YES | yes | 1) key=yes ;; *) key=no ;; esac
+	top_id="$(plist_get "$top" CFBundleIdentifier)" || top_id=""
+	if [ "$role" = real ]; then
+		lower="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"
+		top_id="$(printf '%s' "$top_id" | tr '[:upper:]' '[:lower:]')"
+		case "$lower" in
+		*.scratch | "$top_id".scratch.*) fail "$app is given as (part of) the real app, but its bundle id, $id, is a scratch build's" ;;
+		esac
+		[ "$key" = no ] ||
+			fail "$app is given as (part of) the real app, but its Info.plist has ScratchBuild = YES"
+	elif [ "$app" = "$top" ]; then
+		case "$id" in
+		?*.scratch) ;;
+		*) fail "$app is given as a scratch build, but its bundle id, $id, does not end \".scratch\"" ;;
+		esac
+		[ "$key" = yes ] ||
+			fail "$app is given as a scratch build, but its Info.plist has no ScratchBuild = YES"
+	else
+		case "$id" in
+		?*.scratch | "$top_id".?*) ;;
+		*) fail "$app is in a scratch build, but its bundle id, $id, neither ends \".scratch\" nor starts with $top_id." ;;
+		esac
+	fi
+}
+
 # The requirement of apps[i] is requirements[i]; empty if it has none to use.
 requirements=()
-for app in "${apps[@]}"; do
-	requirements+=("")
-	last=$((${#requirements[@]} - 1))
-	if ! id="$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist" 2>/dev/null)"; then
+for i in "${!apps[@]}"; do
+	app="${apps[i]}"
+	requirements[i]=""
+	if ! id="$(plist_get "$app" CFBundleIdentifier)"; then
 		fail "$app has no CFBundleIdentifier"
 		continue
 	fi
+	check_role "$app" "$id" "${tops[i]}" "${roles[i]}"
 	if ! signature="$(codesign -d -vv "$app" 2>&1)" ||
 		! own="$(codesign -d -r- "$app" 2>/dev/null)"; then
 		fail "$app: cannot read its signature"
@@ -84,7 +130,7 @@ for app in "${apps[@]}"; do
 		continue
 		;;
 	esac
-	requirements[last]="$own"
+	requirements[i]="$own"
 	case "$signature" in
 	*"Signature=adhoc"*)
 		[ "$own" = "$only_id" ] ||
@@ -121,5 +167,5 @@ done
 
 [ "$FAILED" = 0 ] || exit 1
 for i in "${!apps[@]}"; do
-	echo "✓ signing: ${apps[i]}: ${requirements[i]}"
+	echo "✓ signing: ${roles[i]}: ${apps[i]}: ${requirements[i]}"
 done

@@ -10,12 +10,15 @@ summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
   build, and the scratch build is never the real app.** Both are signed with
   a requirement on their own bundle id, so Open Recent is no longer lost at
   every build, and a new `scripts/check-signing.sh` fails the build if either
-  could pass for the other. **A Mac project with scratch-data must change how
+  is given the other's identity or could pass for it. **A Mac project with scratch-data must change how
   it signs its real app**, or `make build-scratch` and `make run-scratch`
   refuse: the steps are in the pattern's changelog. Not for builds signed
   with a certificate.
-- **The starter's `build.sh`** does this. A project made from the starter:
-  the same change, given in scratch-data's `apply.md`, step 3.
+- **mac-install: `make install` refuses a scratch build**, and an app that is
+  not `MAC_INSTALL_BUNDLE_ID`. Check that the variable is right.
+- **The starter's `build.sh` and `build-scratch`** do this. Steps for
+  projects made from the starter are from now on in `pattern-imports`'
+  changelog, which `make app-tooling-update` prints; this file it does not.
 
 ## v0.13.0 (2026-12-09)
 

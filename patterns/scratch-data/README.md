@@ -56,16 +56,18 @@ The pattern supplies:
   frameworks, which it cannot make scratch yet, and an icon in an asset
   catalog, which it cannot band. An Xcode app uses a build configuration
   instead (`apply.md`).
-- **`scripts/check-signing.sh <MyApp.app> [<MyApp Scratch.app>]`**: fails
-  unless macOS will know each app again after the next build, and never take
-  one for the other. `make-scratch-app.sh` and `make run-scratch` run it.
+- **`scripts/check-signing.sh [--real <MyApp.app>] [--scratch <MyApp
+  Scratch.app>]`**: fails unless each is what it is given as, macOS will know
+  it again after the next build, and neither passes for the other. The
+  project runs it at the end of each target that builds one of them;
+  `make-scratch-app.sh` and `make run-scratch` run it too.
 - **`mk/scratch-data.mk`**:
   - **`make run-scratch`**: builds the scratch app, quits the copy of it
     from this checkout if it is running, and launches it behind whatever has
     focus (`open -g`), so it works while someone uses the machine. It
-    refuses a bundle without `ScratchBuild = YES`, one whose bundle id does
-    not end `.scratch`, and one whose signature fails `check-signing.sh`
-    (compared with the real app, if that is built). It quits only processes
+    refuses a bundle that is not a scratch build or fails
+    `check-signing.sh` (compared with the real app, if that is built). It
+    quits only processes
     started from this checkout's bundle, by absolute path, each by its pid,
     never by bundle id.
   - **`make scratch-reset`**: quits it and deletes the scratch data
@@ -110,7 +112,9 @@ MyApp.app          designated => identifier "com.example.MyApp"
 MyApp Scratch.app  designated => identifier "com.example.MyApp.scratch"
 ```
 
-The two must never be one app to macOS. `check-signing.sh` fails if either
+The two must never be one app to macOS. `check-signing.sh` fails if the real
+app has a scratch build's bundle id or `ScratchBuild = YES`, or the scratch
+build lacks either, which it can tell from one app alone. It fails if either
 has a cdhash requirement, if either's does not name its own bundle id, or if
 either app meets the other's, whichever way round; embedded helper apps are
 compared too, except inside frameworks. It asks `codesign` who meets a requirement rather than only
@@ -165,8 +169,16 @@ the caller is sandboxed).
   was signed with. A command-line helper that is the same file in both
   builds is one program to macOS. Apps inside frameworks (an updater, say)
   are taken to be someone else's: the check lists them as not checked.
+- **It cannot check what a project's own target does afterwards.** The check
+  has to be the last line of `build-scratch`, and of the target that builds
+  the real app. A target that changes or signs an app after it leaves a bad
+  one behind and still succeeds; for the scratch build `make run-scratch`
+  then refuses, and for the real one only `make install`
+  ([`mac-install`](https://github.com/tikitu/app-tooling/tree/main/patterns/mac-install)),
+  if its bundle id or signature is another app's.
 - **It has no exception for a vendor's app that both builds embed** outside a
-  framework: the check fails, because the two are one app to macOS. Only an
+  framework: the check fails, because it is no scratch build and the two are
+  one app to macOS. Only an
   Xcode app can meet this (`make-scratch-app.sh` gives each embedded app an id
   of its own). If yours does, the pattern needs a parameter for it: ask for
   one in app-tooling.

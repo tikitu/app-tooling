@@ -131,8 +131,12 @@ a pinned version, and take `APP_TOOLING_LOCAL` (below).
 1. `make app-tooling-update`, on a clean tree. If it refuses because
    imported files were changed here, see the next section; do not work
    around the refusal.
-2. Do what each `CHANGELOG.md` entry it printed says, and run the
-   **Verify** of each pattern that changed.
+2. Do what each `CHANGELOG.md` entry it printed says, and run the checks the
+   entry names. If it names none, run the **Verify** of that pattern's
+   `apply.md`, but nothing in it that deletes data, launches or installs the
+   real app, or that its Verify says is only for adopting it. Steps for a
+   project made from the starter are printed too, in `pattern-imports`' own
+   entries.
 3. Commit the update and the catch-up together, naming the old and new
    commits.
 
@@ -207,9 +211,18 @@ in app-tooling's history), but it is not a path the tooling offers.
 
 ## Working with a local checkout of app-tooling
 
-- **Unpushed commits:** `APP_TOOLING_LOCAL=~/code/app-tooling`, given to
-  either make target, reads them from the checkout. `peru.yaml` still names
-  GitHub, so push them before anyone else syncs.
+- **Unpushed commits:** first set `reup:` in `peru.yaml` to the branch they
+  are on in the checkout (it still names the release, and an update would
+  find nothing new), and leave that uncommitted. Then
+  `make app-tooling-update APP_TOOLING_LOCAL=~/code/app-tooling`, and give
+  `app-tooling-check` the same variable. `peru.yaml` still names GitHub, so
+  push them before anyone else syncs.
+- **Is the commit published?** `app-tooling-check` alone does not say: peru
+  keeps what it has fetched in `.peru/`, so a commit once read from a
+  checkout goes on passing. To ask GitHub, give it an empty cache:
+  `PERU_CACHE_DIR=$(mktemp -d) make app-tooling-check`. "failed to unpack
+  tree object" then means that the commit is not there. Run it before
+  landing a project that followed a branch.
 - **Uncommitted changes**, while working on a pattern:
   `uvx peru@1.3.5 override add app-tooling ~/code/app-tooling`, then
   `uvx peru@1.3.5 sync`, imports straight from the working tree. The
