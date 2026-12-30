@@ -9,42 +9,57 @@ File > Open Recent was empty after each one. Now:
 
 - `make-scratch-app.sh` signs the scratch app, and each app embedded in it,
   with a requirement on its own `.scratch` bundle id.
-- New `scripts/check-signing.sh`, with a test: fails if an app's requirement
-  is a hash or does not name its own bundle id, or if the real app and the
-  scratch build could pass for each other. `make-scratch-app.sh` runs it on
-  both, and `make run-scratch` runs it on `SCRATCH_APP`, and on `APP` if it
-  is set and built.
-- `make run-scratch` refuses a scratch app whose bundle id does not end
-  `.scratch`.
+- New `scripts/check-signing.sh [--real <app>] [--scratch <app>]`, with a
+  test. It fails if an app is not what it is given as (a real app with a
+  scratch bundle id or `ScratchBuild = YES`, a scratch build without them),
+  if its requirement is a hash or does not name its own bundle id, or if the
+  two could pass for each other. `make-scratch-app.sh` runs it on both, and
+  `make run-scratch` on `SCRATCH_APP`, and on `APP` if it is set and built.
 
-A project that has the pattern **must act, or `make build-scratch` and
-`make run-scratch` refuse** ("is another app to macOS with every build"):
+A project with an iOS app only has nothing to do. **A Mac project must act,
+or `make build-scratch` and `make run-scratch` refuse** ("is another app to
+macOS with every build"). None of these steps needs a decision, launches the
+real app or deletes data. The code for each is in `apply.md`, step 3 (now in
+`docs/app-tooling/scratch-data/`).
 
-1. If the update stopped with "would overwrite preexisting files", the
+1. Only if the update stopped with "would overwrite preexisting files": the
    project has a `scripts/check-signing.sh` or
-   `scripts/tests/check-signing-test.sh` of its own: delete it, commit, and
-   update again.
-2. **A `build.sh` app:** where `build.sh` signs the real app ad hoc, give
-   `codesign` the requirement and run the check after it, as `apply.md`
-   step 3 now has it; the same for each app embedded in it. Not when it
-   signs with a certificate.
-3. **An Xcode app signed to run locally** (`CODE_SIGN_IDENTITY = -`): sign
-   both products again after `xcodebuild` (step 3), not through
-   `OTHER_CODE_SIGN_FLAGS`. Then build the real app once: `run-scratch`
-   compares with the one that is there, and refuses one from before. Signed
-   with Apple Development: nothing to do.
-4. If the project signs the scratch app again after `make-scratch-app.sh`,
-   add `-r` there, on the scratch bundle's id, or drop the step if it was
-   only there for this.
-5. Verify as `apply.md` says: the check on both apps, before and after a
-   rebuild.
+   `scripts/tests/check-signing-test.sh` of its own. Delete it, and what runs
+   it; commit; update again.
+2. **A script (`build.sh`) signs the real app.**
+   a. Give its `codesign` the requirement when it signs ad hoc, and not when
+      it signs with a certificate. The same for each app embedded in it.
+   b. After it, add `scripts/check-signing.sh --real "$APP"`. Keep an
+      existing `codesign --verify`, after that line.
+   c. End the `build-scratch` target with
+      `scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"`.
+   d. If `build-scratch` signs the scratch app again after
+      `make-scratch-app.sh`, add `-r` to that `codesign`. If it did so only to
+      give the app a requirement, delete it.
+3. **`xcodebuild` builds the Mac app.** End the target that builds the real
+   app with `scripts/check-signing.sh --real "$(APP)"`, and the scratch one
+   with `scripts/check-signing.sh --scratch "$(SCRATCH_APP)"`. If the apps are
+   signed to run locally (`CODE_SIGN_IDENTITY = -`), sign each again before
+   its check, not through `OTHER_CODE_SIGN_FLAGS`; signed with a certificate,
+   not.
+4. **Check**, in this order (not all of `apply.md`'s Verify, and not `make
+   scratch-reset`, which deletes scratch data):
+   - the target that builds the real app, then the one that builds the
+     scratch app. Both exit 0 and print a `✓ signing:` line for each app.
+     Building the real app first also replaces a build from before this
+     change, which `run-scratch` would refuse;
+   - `codesign -dvvv "<app>" 2>&1 | grep ^CDHash=` for each; commit; build
+     both again; the `✓ signing:` lines are the same and the hashes are not;
+   - `scripts/tests/check-signing-test.sh` ends `N passed, 0 failed`. Do not
+     add it to `make test`: it tests an imported file;
+   - `make run-scratch` exits 0. For an app that syncs, only if its builds
+     here cannot (`sync-configuration`).
 
 When an app changes over, its Open Recent list is lost one last time, and
 macOS may ask once more for a privacy permission it had. Its container,
 database and settings are not affected. Items in the login keychain are not
 helped: they still ask after every ad hoc build. The README has what the
-requirement does and does not do, and why it is not for distribution. An
-iOS-only project has nothing to do.
+requirement does and does not do, and why it is not for distribution.
 
 ## v0.10.1 (2026-11-16)
 

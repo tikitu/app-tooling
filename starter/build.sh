@@ -102,6 +102,6 @@ if [ "$SIGN_IDENTITY" = "-" ]; then
 fi
 codesign --force --sign "$SIGN_IDENTITY" ${requirement[@]+"${requirement[@]}"} --entitlements "$ENTITLEMENTS" "$APP"
 
+scripts/check-signing.sh --real "$APP"
 codesign --verify --verbose=1 "$APP"
-scripts/check-signing.sh "$APP"
 echo "✓ built $APP"

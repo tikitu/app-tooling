@@ -64,18 +64,14 @@ quit-scratch = $(call _quit_app,$(SCRATCH_APP))
 # `ScratchBuild = YES`: launching the real build here would put an agent on
 # real data while it believes it is on scratch. It also refuses signatures by
 # which macOS would take one build for the other, or either for a new app at
-# the next build (scripts/check-signing.sh), and a bundle id that does not end
-# ".scratch": where the real app is not built there is nothing to compare
-# with, and a scratch build with its id would be the real app to macOS.
+# the next build, and a scratch build with the real app's bundle id, also
+# where the real app is not built (scripts/check-signing.sh).
 run-scratch: $(SCRATCH_BUILD)
 	@v=$$(plutil -extract ScratchBuild raw -o - "$(SCRATCH_APP)/Contents/Info.plist" 2>/dev/null); \
 	case "$$v" in true|YES|yes|1) ;; \
 	  *) echo "✗ $(SCRATCH_APP) is not a scratch build (no ScratchBuild = YES in its Info.plist); not launching it"; exit 1;; esac
-	@id=$$(plutil -extract CFBundleIdentifier raw -o - "$(SCRATCH_APP)/Contents/Info.plist" 2>/dev/null); \
-	case "$$id" in ?*.scratch) ;; \
-	  *) echo "✗ $(SCRATCH_APP) has the bundle id '$$id', which does not end \".scratch\"; not launching it"; exit 1;; esac
-	@set --; [ ! -f "$(APP)/Contents/Info.plist" ] || set -- "$(APP)"; \
-	  scripts/check-signing.sh "$$@" "$(SCRATCH_APP)" || { echo "✗ not launching $(SCRATCH_APP)"; exit 1; }
+	@set --; [ ! -f "$(APP)/Contents/Info.plist" ] || set -- --real "$(APP)"; \
+	  scripts/check-signing.sh "$$@" --scratch "$(SCRATCH_APP)" || { echo "✗ not launching $(SCRATCH_APP)"; exit 1; }
 	$(quit-scratch)
 	open -g -n "$(SCRATCH_APP)" $(if $(strip $(SCRATCH_ARGS)),--args $(SCRATCH_ARGS))
 	@echo "✓ launched the scratch build, in the background"

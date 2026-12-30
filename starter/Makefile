@@ -287,6 +287,8 @@ SCRATCH_ARGS      := --commands "$(COMMANDS_DIR)"
 build-scratch: build
 	scripts/make-scratch-app.sh "$(APP)" "$(SCRATCH_APP)"
 	mkdir -p "$(COMMANDS_DIR)"
+	@# Last, after anything that changes or signs the scratch app.
+	scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"
 
 include mk/scratch-data.mk
 

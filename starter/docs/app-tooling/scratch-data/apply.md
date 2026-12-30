@@ -144,6 +144,8 @@ worked example of a sandboxed app.
   SCRATCH_APP := build/MyApp Scratch.app
   build-scratch: build
   	scripts/make-scratch-app.sh "$(APP)" "$(SCRATCH_APP)"
+  	@# Last, after anything that changes or signs the scratch app.
+  	scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"
   ```
 
   For an app that syncs, `build` must be one that cannot
@@ -166,17 +168,29 @@ worked example of a sandboxed app.
   	requirement=(-r="designated => identifier \"$bundle_id\"")
   fi
   codesign --force --sign "$SIGN_IDENTITY" ${requirement[@]+"${requirement[@]}"} --entitlements "$ENTITLEMENTS" "$APP"
-  scripts/check-signing.sh "$APP"
+  scripts/check-signing.sh --real "$APP"
   ```
+
+  The `codesign --force` line is the project's own, with
+  `${requirement[@]+"${requirement[@]}"}` added: keep its other options, and
+  the names the script already has for the identity and the bundle. Keep any
+  `codesign --verify` that came after it too, now after `check-signing.sh`,
+  whose messages say what to do.
 
   Read the id from the bundle being signed; never type it. An app embedded
   in it (a login item, a menu-bar helper) is signed the same way, on its own
   id, before the app around it.
 
   If the project changes the scratch app after `make-scratch-app.sh` and
-  signs it again, that `codesign` needs `-r` too, with the scratch bundle's
-  own id: `--preserve-metadata=entitlements` does not keep the requirement.
-  Run `scripts/check-signing.sh "$(APP)" "$(SCRATCH_APP)"` after it.
+  signs it again, that `codesign` needs `-r` too, with the id read from the
+  scratch bundle: `--preserve-metadata=entitlements` does not keep the
+  requirement. In the `Makefile`:
+
+  ```make
+  	id="$$(plutil -extract CFBundleIdentifier raw -o - "$(SCRATCH_APP)/Contents/Info.plist")" && \
+  	  codesign --force --sign - -r="designated => identifier \"$$id\"" \
+  	    --preserve-metadata=entitlements "$(SCRATCH_APP)"
+  ```
 - **An Xcode app (Mac):** a configuration of its own (`Scratch`, or
   `Debug` if that is already the agents' build), with an xcconfig:
 
@@ -203,11 +217,17 @@ worked example of a sandboxed app.
   `SCRATCH_BUILD` is then an `xcodebuild -configuration Scratch` target, and
   `SCRATCH_APP` its product.
 
+  The target that builds the real app ends with
+  `scripts/check-signing.sh --real "$(APP)"`, and the one that builds the
+  scratch app with `scripts/check-signing.sh --scratch "$(SCRATCH_APP)"`,
+  however they are signed.
+
   Signed with a certificate (Apple Development), both apps have a lasting
   identity already. Signed to run locally (`CODE_SIGN_IDENTITY = -`) they do
   not, and `run-scratch` refuses them (README, "An identity that lasts"): in
   each target that builds one of them, sign the product again after
-  `xcodebuild`, as `$(APP)` here and `$(SCRATCH_APP)` in the other:
+  `xcodebuild` and before the check, as `$(APP)` here and `$(SCRATCH_APP)`
+  in the other:
 
   ```make
   	id="$$(plutil -extract CFBundleIdentifier raw -o - "$(APP)/Contents/Info.plist")" && \
@@ -284,18 +304,25 @@ params = { swift_dir = "Sources/MyAppCore" }
 
 ## Verify
 
+When adopting the pattern, all of this. After an update, only what the
+changelog entry names, and never `make scratch-reset` or anything after it
+here: it deletes the scratch data, which someone may be using. In a project
+that already has scratch data, ask before running it.
+
 - Build both apps, and compare them: `plutil -extract CFBundleIdentifier
   raw`, `CFBundleName` and `ScratchBuild` of each `Contents/Info.plist`.
   The real build has its old bundle id and no `ScratchBuild` (the extract
   fails); the scratch build has `<id>.scratch`, "MyApp Scratch" and `true`
   (or `YES`). `codesign -d --entitlements - --xml` of the scratch build has
   no `com.apple.developer.` key.
-- `scripts/check-signing.sh "<APP>" "<SCRATCH_APP>"` prints a `✓ signing:`
+- `scripts/check-signing.sh --real "<APP>" --scratch "<SCRATCH_APP>"` prints a `✓ signing:`
   line for each app, and each embedded one, with its requirement; signed ad
   hoc, that is `identifier "<its own bundle id>"`. Build again, and it
   prints the same lines while `codesign -dvvv <app> 2>&1 | grep ^CDHash=`
   has changed. `scripts/tests/check-signing-test.sh` ends `N passed, 0
-  failed`: the check fires on each mistake it is for.
+  failed`: the check fires on each mistake it is for. Run it once, here. It
+  does not belong in the project's `make test`: it tests an imported file,
+  which only an update changes.
 - If the app has File > Open Recent: open something in the scratch build,
   `make run-scratch` again after a change, and the list is still there.
 - `make -n run-scratch` prints the build, then `open -g -n "<SCRATCH_APP>"`
