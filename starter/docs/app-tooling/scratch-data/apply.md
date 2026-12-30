@@ -215,6 +215,10 @@ worked example of a sandboxed app.
   	    --preserve-metadata=entitlements,flags "$(APP)"
   ```
 
+  `run-scratch` compares the scratch build with whatever is at `$(APP)`, so
+  a real app built before this change, or since then by Xcode itself, makes
+  it refuse until the project's own target builds it again.
+
   An app embedded in it is signed the same way, before it. Do not put `-r`
   in `OTHER_CODE_SIGN_FLAGS`: Xcode signs the embedded frameworks with the
   same flags, giving them the app's requirement, which they do not meet, and
