@@ -52,6 +52,18 @@ looks like a change did not take, check
 `pgrep -f "$PWD/build/Starter.app" | wc -l` before believing it: a relative
 path also matches copies built in other checkouts.
 
+## An ad hoc signature makes every build another app to macOS
+
+Given no requirement, an ad hoc signature names the hash of that one build,
+and what macOS keeps for the app by its signature (File > Open Recent) is
+gone after the next, without a message. So `build.sh` and
+`make-scratch-app.sh` sign each app with a requirement on its own bundle id,
+and `scripts/check-signing.sh` fails the build if one is a hash, or if the
+real app and the scratch build could pass for each other. Any later
+`codesign` of the app must be given `-r` again, unless it signs with a
+certificate. `docs/app-tooling/scratch-data/README.md` has what else depends
+on it, and why it is not for distribution.
+
 ## Only titled windows photograph
 
 An app owns several untitled windows (status-bar and offscreen helpers).

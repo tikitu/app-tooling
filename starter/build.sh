@@ -88,9 +88,20 @@ scripts/stamp-git-commit.sh "$APP/Contents/Info.plist"
 # Codesign — ad-hoc by default, so `make run` works on a machine with no
 # certs at all. The sandbox entitlement needs a signature to take effect;
 # ad-hoc is enough.
+#
+# Ad hoc, macOS would know the app by the hash of this one build and forget
+# its Open Recent at the next, so it is told to go by the bundle id. Never
+# with a certificate, which brings a stricter requirement of its own.
+# (app-tooling: scratch-data; docs/gotchas.md)
 # ---------------------------------------------------------------------------
 echo "→ codesign ($SIGN_IDENTITY)"
-codesign --force --sign "$SIGN_IDENTITY" --entitlements "$ENTITLEMENTS" "$APP"
+requirement=()
+if [ "$SIGN_IDENTITY" = "-" ]; then
+	bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist")"
+	requirement=(-r="designated => identifier \"$bundle_id\"")
+fi
+codesign --force --sign "$SIGN_IDENTITY" ${requirement[@]+"${requirement[@]}"} --entitlements "$ENTITLEMENTS" "$APP"
 
 codesign --verify --verbose=1 "$APP"
+scripts/check-signing.sh "$APP"
 echo "✓ built $APP"

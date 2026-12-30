@@ -1,5 +1,46 @@
 # scratch-data changelog
 
+## Unreleased
+
+**An ad hoc build keeps its identity from one build to the next, and the
+scratch build's is never the real app's.** macOS took every ad hoc build for
+another app, because its signature's requirement was the hash of that build:
+File > Open Recent was empty after each one. Now:
+
+- `make-scratch-app.sh` signs the scratch app, and each app embedded in it,
+  with a requirement on its own `.scratch` bundle id.
+- New `scripts/check-signing.sh`, with a test: fails if an app's requirement
+  is a hash or does not name its own bundle id, or if the real app and the
+  scratch build could pass for each other. `make-scratch-app.sh` runs it on
+  both, and `make run-scratch` runs it on `SCRATCH_APP`, and on `APP` if it
+  is set and built.
+
+A project that has the pattern **must act, or `make build-scratch` and
+`make run-scratch` refuse** ("is another app to macOS with every build"):
+
+1. If the project has a `scripts/check-signing.sh` or
+   `scripts/tests/check-signing-test.sh` of its own, remove it before
+   updating.
+2. **A `build.sh` app:** where `build.sh` signs the real app ad hoc, give
+   `codesign` the requirement and run the check after it, as `apply.md`
+   step 3 now has it; the same for each app embedded in it. Not when it
+   signs with a certificate.
+3. **An Xcode app signed to run locally** (`CODE_SIGN_IDENTITY = -`): sign
+   both products again after `xcodebuild` (step 3), not through
+   `OTHER_CODE_SIGN_FLAGS`. Signed with Apple Development: nothing to do.
+4. If the project signs the scratch app again after `make-scratch-app.sh`,
+   add `-r` there, on the scratch bundle's id, or drop the step if it was
+   only there for this.
+5. Verify as `apply.md` says: the check on both apps, before and after a
+   rebuild.
+
+When an app changes over, its Open Recent list is lost one last time, and
+macOS may ask once more for a privacy permission it had. Its container,
+database and settings are not affected. Items in the login keychain are not
+helped: they still ask after every ad hoc build. The README has what the
+requirement does and does not do, and why it is not for distribution. An
+iOS-only project has nothing to do.
+
 ## v0.10.1 (2026-11-16)
 
 **Fix: an iOS target with no display name of its own got an empty one on
