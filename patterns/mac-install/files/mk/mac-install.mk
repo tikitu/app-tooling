@@ -44,8 +44,8 @@ install: $(MAC_INSTALL_BUILD)
 # can lend the Dock an old icon. UNREGISTER=1 unregisters them (nothing on
 # disk is deleted).
 mac-stale-registrations:
-	@[ -n "$(MAC_INSTALL_BUNDLE_ID)" ] || { echo "✗ set MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
-	@scripts/mac-stale-registrations.sh "$(MAC_INSTALL_BUNDLE_ID)" \
+	@[ -n "$(strip $(MAC_INSTALL_BUNDLE_ID))" ] || { echo "✗ set MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
+	@scripts/mac-stale-registrations.sh "$(strip $(MAC_INSTALL_BUNDLE_ID))" \
 	  "$(MAC_INSTALL_DIR)/$(notdir $(MAC_INSTALL_APP))" $(if $(filter 1,$(UNREGISTER)),--unregister)
 
 .DEFAULT_GOAL := $(_mac_install_default_goal)

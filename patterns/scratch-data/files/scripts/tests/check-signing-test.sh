@@ -94,6 +94,10 @@ bundle takesword "$ID"
 plutil -insert ScratchBuild -string True takesword.app/Contents/Info.plist
 sign takesword "identifier \"$ID\""
 expect "in another spelling that Swift reads as yes" 1 "takesword.app is given as (part of) the real app, but its Info.plist" --real takesword.app
+bundle takesnumber "$ID"
+plutil -insert ScratchBuild -string " +01" takesnumber.app/Contents/Info.plist
+sign takesnumber "identifier \"$ID\""
+expect "and as a number with a sign" 1 "takesnumber.app is given as (part of) the real app, but its Info.plist" --real takesnumber.app
 expect "the scratch build has the real bundle id" 1 "does not end \".scratch\"" --scratch takeskey.app
 expect "the scratch build has no ScratchBuild = YES" 1 "takesid.app is given as a scratch build, but its Info.plist" --scratch takesid.app
 expect "the real app given as the scratch build" 1 "does not end \".scratch\"" --scratch real.app

@@ -13,7 +13,10 @@ summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
   is given the other's identity or could pass for it. **A Mac project with scratch-data must change how
   it signs its real app**, or `make build-scratch` and `make run-scratch`
   refuse: the steps are in the pattern's changelog. Not for builds signed
-  with a certificate.
+  with a certificate. **If the update stops with "would overwrite preexisting
+  files" and `scripts/check-signing.sh`**, the project has one of its own:
+  `git checkout peru.yaml`, delete that file and what runs it, commit only
+  that, set `reup:` again if you had changed it, and update.
 - **mac-install: `make install` refuses a scratch build**, and an app that is
   not `MAC_INSTALL_BUNDLE_ID`. Check that the variable is right.
 - **The starter's `build.sh` and `build-scratch`** do this. Steps for

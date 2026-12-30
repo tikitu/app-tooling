@@ -45,7 +45,7 @@ real app or deletes data. The code for each is in `apply.md`, step 3 (now in
 3. **Check**, in this order (not all of `apply.md`'s Verify, and not `make
    scratch-reset`, which deletes scratch data):
    - the target that builds the real app, then the one that builds the
-     scratch app. Both exit 0, and end with a `✓ signing:` line for each app
+     scratch app. Both exit 0, and print a `✓ signing:` line for each app
      they check. Building the real app first also replaces a build from
      before this change, which `run-scratch` would refuse;
    - build both again: the requirements in those lines are the same. (Do not
