@@ -57,10 +57,12 @@ DEST="$DIR/$(basename "$SRC")"
 SRC_ID="$(plutil -extract CFBundleIdentifier raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" ||
 	{ echo "✗ $SRC has no CFBundleIdentifier; not installing it" >&2; exit 1; }
 SRC_SCRATCH="$(plutil -extract ScratchBuild raw -o - "$SRC/Contents/Info.plist" 2>/dev/null)" || SRC_SCRATCH=""
-# As NSString.boolValue reads it, passing over spaces, a sign and zeros.
-case "$(printf '%s' "$SRC_SCRATCH" | tr -d ' +0-')" in
-[YyTt1-9]*) echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2; exit 1 ;;
-esac
+# As NSString.boolValue reads it: a Y or T, or a number that is not 0,
+# after any spaces.
+if printf '%s\n' "$SRC_SCRATCH" | grep -qE '^[[:space:]]*([YyTt]|[-+]?0*[1-9])'; then
+	echo "✗ $SRC is a scratch build (ScratchBuild = YES); not installing it" >&2
+	exit 1
+fi
 case "$(printf '%s' "$SRC_ID" | tr '[:upper:]' '[:lower:]')" in
 *.scratch) echo "✗ $SRC has a scratch build's bundle id, $SRC_ID; not installing it" >&2; exit 1 ;;
 esac

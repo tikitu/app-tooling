@@ -23,7 +23,7 @@ imports:
 git module app-tooling:
     url: https://github.com/tikitu/app-tooling
     reup: stable-identity-9C5ANXR
-    rev: 70b02e4aa0244a884c5038e768ae32ca5db98de2
+    rev: 1e77609ab2674afecad0a6a4544087fb3fe9af17
 
 rule pattern-imports:
     export: patterns/pattern-imports/files
