@@ -131,10 +131,26 @@ a pinned version, and take `APP_TOOLING_LOCAL` (below).
 1. `make app-tooling-update`, on a clean tree. If it refuses because
    imported files were changed here, see the next section; do not work
    around the refusal.
-2. Do what each `CHANGELOG.md` entry it printed says, and run the
-   **Verify** of each pattern that changed.
+
+   If it stops with "would overwrite preexisting files", the pattern now has
+   a file where the project has one of its own. The update puts `peru.yaml`
+   back; one from before it did (v0.13.0 and older) leaves a new `rev:`, so
+   run `git checkout peru.yaml`. Then, if the project's file does the same
+   job, delete it and whatever runs it, commit only that, set `reup:` again
+   if you had changed it, and update. If it does another job, rename it
+   instead, with what refers to it.
+2. Read this section again if the update changed it. Do what each
+   `CHANGELOG.md` entry it printed says, and run the checks the entry names.
+   If an entry with steps names no checks, run the **Verify** of that
+   pattern's `apply.md`, but nothing in it that deletes data, launches or
+   installs the real app, or that it says is only for adopting the pattern.
+   An older entry that is printed because its heading ("Unreleased" to a
+   version) or its wording changed has nothing new to do or check, if this
+   project has done it. Steps for a project made from the
+   starter are printed too, in `pattern-imports`' own entries.
 3. Commit the update and the catch-up together, naming the old and new
-   commits.
+   commits. A check that needs a clean tree comes after that commit; if it
+   finds something to fix, commit the fix by itself.
 
 To move to a new release, or from a branch to a release once the branch
 has been released, set `reup:` to the tag, leave it uncommitted, and update
@@ -207,9 +223,18 @@ in app-tooling's history), but it is not a path the tooling offers.
 
 ## Working with a local checkout of app-tooling
 
-- **Unpushed commits:** `APP_TOOLING_LOCAL=~/code/app-tooling`, given to
-  either make target, reads them from the checkout. `peru.yaml` still names
-  GitHub, so push them before anyone else syncs.
+- **Unpushed commits:** first set `reup:` in `peru.yaml` to the branch they
+  are on in the checkout (it still names the release, and an update would
+  find nothing new), and leave that uncommitted. Then
+  `make app-tooling-update APP_TOOLING_LOCAL=~/code/app-tooling`, and give
+  `app-tooling-check` the same variable. `peru.yaml` still names GitHub, so
+  push them before anyone else syncs.
+- **Is the commit published?** `app-tooling-check` alone does not say: peru
+  keeps what it has fetched in `.peru/`, so a commit once read from a
+  checkout goes on passing. To ask GitHub, give it an empty cache:
+  `PERU_CACHE_DIR=$(mktemp -d) make app-tooling-check`. "failed to unpack
+  tree object" then means that the commit is not there. Run it before
+  landing a project that followed a branch.
 - **Uncommitted changes**, while working on a pattern:
   `uvx peru@1.3.5 override add app-tooling ~/code/app-tooling`, then
   `uvx peru@1.3.5 sync`, imports straight from the working tree. The

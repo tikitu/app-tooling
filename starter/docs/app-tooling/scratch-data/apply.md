@@ -72,7 +72,8 @@ rule scratch-data-swift:
 ```
 
 Then `uvx peru@1.3.5 sync`, which puts `mk/scratch-data.mk`,
-`scripts/make-scratch-app.sh` and `ScratchBuild.swift` in place. If the
+`scripts/make-scratch-app.sh`, `scripts/check-signing.sh` (with its test,
+`scripts/tests/check-signing-test.sh`) and `ScratchBuild.swift` in place. If the
 project has its own `run-scratch`, delete it and its `scratch-reset` and
 `quit-running` first (step 4), or `make` will warn about overridden recipes.
 An Xcode target whose folder is not a synchronized folder needs the Swift
@@ -143,11 +144,53 @@ worked example of a sandboxed app.
   SCRATCH_APP := build/MyApp Scratch.app
   build-scratch: build
   	scripts/make-scratch-app.sh "$(APP)" "$(SCRATCH_APP)"
+  	@# Last, after anything that changes or signs the scratch app.
+  	scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"
   ```
 
   For an app that syncs, `build` must be one that cannot
   ([`sync-configuration`](https://github.com/tikitu/app-tooling/tree/main/patterns/sync-configuration)):
   the script drops iCloud entitlements, but builds from an ad hoc base.
+
+  **`build.sh` signs the real app so that macOS knows it again** after the
+  next build (README, "An identity that lasts"); without this the script
+  refuses to make the scratch build. Where it signs the app, with
+  `SIGN_IDENTITY` being `-` for ad hoc:
+
+  ```bash
+  # Ad hoc, macOS would know the app by the hash of this one build and forget
+  # its Open Recent at the next, so it is told to go by the bundle id. Never
+  # with a certificate, which brings a stricter requirement of its own.
+  # (app-tooling: scratch-data)
+  requirement=()
+  if [ "$SIGN_IDENTITY" = "-" ]; then
+  	bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist")"
+  	requirement=(-r="designated => identifier \"$bundle_id\"")
+  fi
+  codesign --force --sign "$SIGN_IDENTITY" ${requirement[@]+"${requirement[@]}"} --entitlements "$ENTITLEMENTS" "$APP"
+  scripts/check-signing.sh --real "$APP"
+  ```
+
+  The `codesign --force` line is the project's own, with
+  `${requirement[@]+"${requirement[@]}"}` added: keep its other options, and
+  the names the script already has for the identity and the bundle. Keep any
+  `codesign --verify` that came after it too, now after `check-signing.sh`,
+  whose messages say what to do.
+
+  Read the id from the bundle being signed; never type it. An app embedded
+  in it (a login item, a menu-bar helper) is signed the same way, on its own
+  id, before the app around it.
+
+  If the project changes the scratch app after `make-scratch-app.sh` and
+  signs it again, that `codesign` needs `-r` too, with the id read from the
+  scratch bundle: `--preserve-metadata=entitlements` does not keep the
+  requirement. In the `Makefile`:
+
+  ```make
+  	id="$$(plutil -extract CFBundleIdentifier raw -o - "$(SCRATCH_APP)/Contents/Info.plist")" && \
+  	  codesign --force --sign - -r="designated => identifier \"$$id\"" \
+  	    --preserve-metadata=entitlements "$(SCRATCH_APP)"
+  ```
 - **An Xcode app (Mac):** a configuration of its own (`Scratch`, or
   `Debug` if that is already the agents' build), with an xcconfig:
 
@@ -173,6 +216,33 @@ worked example of a sandboxed app.
 
   `SCRATCH_BUILD` is then an `xcodebuild -configuration Scratch` target, and
   `SCRATCH_APP` its product.
+
+  The target that builds the real app ends with
+  `scripts/check-signing.sh --real "$(APP)"`, and the one that builds the
+  scratch app with `scripts/check-signing.sh --scratch "$(SCRATCH_APP)"`,
+  however they are signed.
+
+  Signed with a certificate (Apple Development), both apps have a lasting
+  identity already. Signed to run locally (`CODE_SIGN_IDENTITY = -`) they do
+  not, and `run-scratch` refuses them (README, "An identity that lasts"): in
+  each target that builds one of them, sign the product again after
+  `xcodebuild` and before the check, as `$(APP)` here and `$(SCRATCH_APP)`
+  in the other:
+
+  ```make
+  	id="$$(plutil -extract CFBundleIdentifier raw -o - "$(APP)/Contents/Info.plist")" && \
+  	  codesign --force --sign - -r="designated => identifier \"$$id\"" \
+  	    --preserve-metadata=entitlements,flags "$(APP)"
+  ```
+
+  `run-scratch` compares the scratch build with whatever is at `$(APP)`, so
+  a real app built before this change, or since then by Xcode itself, makes
+  it refuse until the project's own target builds it again.
+
+  An app embedded in it is signed the same way, before it. Do not put `-r`
+  in `OTHER_CODE_SIGN_FLAGS`: Xcode signs the embedded frameworks with the
+  same flags, giving them the app's requirement, which they do not meet, and
+  the app's signature is then invalid.
 - **iOS** (every simulator build, any configuration), on the app target, and
   on each app extension that reads the key:
 
@@ -234,12 +304,27 @@ params = { swift_dir = "Sources/MyAppCore" }
 
 ## Verify
 
+When adopting the pattern, all of this. After an update, only what the
+changelog entry names, and never `make scratch-reset` or anything after it
+here: it deletes the scratch data, which someone may be using. In a project
+that already has scratch data, ask before running it.
+
 - Build both apps, and compare them: `plutil -extract CFBundleIdentifier
   raw`, `CFBundleName` and `ScratchBuild` of each `Contents/Info.plist`.
   The real build has its old bundle id and no `ScratchBuild` (the extract
   fails); the scratch build has `<id>.scratch`, "MyApp Scratch" and `true`
   (or `YES`). `codesign -d --entitlements - --xml` of the scratch build has
   no `com.apple.developer.` key.
+- `scripts/check-signing.sh --real "<APP>" --scratch "<SCRATCH_APP>"` prints a `✓ signing:`
+  line for each app, and each embedded one, with its requirement; signed ad
+  hoc, that is `identifier "<its own bundle id>"`. Change something, build
+  again, and it prints the same requirements, although `codesign -dvvv <app>
+  2>&1 | grep ^CDHash=` has changed. `scripts/tests/check-signing-test.sh` ends `N passed, 0
+  failed`: the check fires on each mistake it is for. Run it once, here. It
+  does not belong in the project's `make test`: it tests an imported file,
+  which only an update changes.
+- If the app has File > Open Recent: open something in the scratch build,
+  `make run-scratch` again after a change, and the list is still there.
 - `make -n run-scratch` prints the build, then `open -g -n "<SCRATCH_APP>"`
   with `SCRATCH_ARGS`, and no `--scratch-database`.
 - `make run-scratch SCRATCH_APP=<the real build>` refuses: `✗ … is not a

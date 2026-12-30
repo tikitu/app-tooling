@@ -17,20 +17,22 @@
 #   - the entitlements it was signed with, less every one a provisioning
 #     profile grants (iCloud, push, keychain groups: com.apple.developer.*
 #     and the like), and with each App Group given ".scratch";
-#   - signed ad hoc.
+#   - signed ad hoc, with a requirement on its own scratch bundle id, so that
+#     macOS takes the next build for the same app, and never for the real one.
 # Every app bundle inside it (a login item, a menu-bar helper) gets the same,
 # before the app itself. It refuses app extensions (.appex), XPC services
 # (.xpc) and apps inside frameworks, which it cannot make scratch yet: left
 # as they are, they would open the real app's data. It assembles the bundle
 # beside the destination and moves it into place only once it is finished,
-# so a failure never leaves a "Scratch" app that is the real one. The real
+# so a failure never leaves a "Scratch" app that is the real one: before the
+# move, scripts/check-signing.sh checks the signatures of both. The real
 # bundle is not touched.
 #
 # For an app a script bundles (build.sh). An Xcode app uses a scratch build
 # configuration instead (apply.md).
 set -euo pipefail
 
-usage() { sed -n '9,30p' "$0" >&2; exit 2; }
+usage() { sed -n '9,32p' "$0" >&2; exit 2; }
 fail() { echo "✗ $*" >&2; exit 1; }
 
 [ $# -eq 2 ] || usage
@@ -53,6 +55,7 @@ esac
 icon_script="$(cd "$(dirname "$0")" && pwd)/make-scratch-icon.py"
 [ -x "$icon_script" ] ||
 	fail "needs scripts/make-scratch-icon.py (scratch-look) beside it, to band the icon"
+check_signing="$(cd "$(dirname "$0")" && pwd)/check-signing.sh"
 
 # Nested code this cannot make scratch: refuse before copying anything.
 unsupported="$(find "$real/Contents" \( -name '*.appex' -o -name '*.xpc' -o -path '*.framework/*.app' \) -prune -print)"
@@ -128,7 +131,7 @@ PY
 
 # One bundle: identity, icon, entitlements, signature.
 make_scratch() {
-	local bundle="$1" plist="$1/Contents/Info.plist" id key value
+	local bundle="$1" plist="$1/Contents/Info.plist" id key value requirement
 	id="$(plist_get "$plist" CFBundleIdentifier)" || fail "$bundle has no CFBundleIdentifier"
 	case "$id" in *.scratch) fail "$bundle already has a scratch bundle id ($id); give this the real build" ;; esac
 	echo "→ $bundle: $id.scratch"
@@ -141,10 +144,13 @@ make_scratch() {
 	plutil -replace ScratchBuild -bool YES "$plist"
 	band_icon "$bundle"
 	rm -f "$bundle/Contents/embedded.provisionprofile"
+	# Without a requirement given, an ad hoc signature's is the hash of this one
+	# build, and what macOS keeps for the app (Open Recent) is lost at the next.
+	requirement="designated => identifier \"$id.scratch\""
 	if scratch_entitlements "$bundle"; then
-		codesign --force --sign - --entitlements "$work/entitlements.plist" "$bundle"
+		codesign --force --sign - -r="$requirement" --entitlements "$work/entitlements.plist" "$bundle"
 	else
-		codesign --force --sign - "$bundle"
+		codesign --force --sign - -r="$requirement" "$bundle"
 	fi
 }
 
@@ -159,6 +165,8 @@ find "$built/Contents" -type d -name '*.app' | awk -F/ '{ print NF "\t" $0 }' |
 done
 make_scratch "$built"
 codesign --verify --strict "$built"
+"$check_signing" --real "$real" --scratch "$built" >/dev/null ||
+	fail "$scratch is not made: macOS must keep it apart from $real, and know both again after a rebuild"
 
 rm -rf "$scratch"
 mv "$built" "$scratch"

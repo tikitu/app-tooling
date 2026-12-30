@@ -52,6 +52,18 @@ looks like a change did not take, check
 `pgrep -f "$PWD/build/Starter.app" | wc -l` before believing it: a relative
 path also matches copies built in other checkouts.
 
+## An ad hoc signature makes every build another app to macOS
+
+Given no requirement, an ad hoc signature names the hash of that one build,
+and what macOS keeps for the app by its signature (File > Open Recent) is
+gone after the next, without a message. So `build.sh` and
+`make-scratch-app.sh` sign each app with a requirement on its own bundle id,
+and `scripts/check-signing.sh` fails the build if one is a hash, or if the
+real app and the scratch build could pass for each other. Any later
+`codesign` of the app must be given `-r` again, unless it signs with a
+certificate. `docs/app-tooling/scratch-data/README.md` has what else depends
+on it, and why it is not for distribution.
+
 ## Only titled windows photograph
 
 An app owns several untitled windows (status-bar and offscreen helpers).
@@ -137,3 +149,14 @@ and relies on scroll views to inset themselves; panes inside `HSplitView`,
 `VSplitView` or `NavigationSplitView` never do, so once the window gains a split view the last row,
 scrolled to the end, is under the bar. Do not "tidy" it into an inset
 (SwiftUI rules §2.6).
+
+## A public `some View` around `popover` does not link in a release build
+
+SwiftUI compiles `popover` into whoever calls it (`@export(implementation)` in
+its interface), so SwiftUI has no symbol for the type it returns. A release
+build looks through a `some View` returned by another package, and the Mac
+package then asks the linker for a symbol that is nowhere: "opaque type
+descriptor for … popover". Debug builds are fine. `ActionMenuPopover` in
+`Action menu.swift` keeps the popover inside a view modifier for that reason,
+and `make check` links a release build. Other SwiftUI functions marked the same
+way can do this too.

@@ -31,7 +31,9 @@ is its own app:
   ([`scratch-look`](https://github.com/tikitu/app-tooling/tree/main/patterns/scratch-look));
 - with the Info.plist key `ScratchBuild = YES`;
 - with no iCloud, nor any other entitlement only a provisioning profile
-  grants.
+  grants;
+- known to macOS by its own bundle id, the same after every build
+  ([below](#an-identity-that-lasts-and-is-never-the-real-apps)).
 
 A scratch build has no real mode, and a real build has no scratch mode.
 Because the bundle id differs, a sandboxed scratch build has a container,
@@ -47,17 +49,25 @@ The pattern supplies:
 - **`scripts/make-scratch-app.sh`**, for an app a script bundles
   (`build.sh`): makes the scratch app from the real one, as above, with its
   icon banded by scratch-look's `make-scratch-icon.py`, the entitlements
-  made fit for an ad hoc signature (App Groups given `.scratch`), and the
+  made fit for an ad hoc signature (App Groups given `.scratch`), signed
+  with a requirement on its own id, and the
   same done to every app embedded in it (a login item, a menu-bar helper).
   It refuses an app that embeds app extensions, XPC services or apps inside
   frameworks, which it cannot make scratch yet, and an icon in an asset
   catalog, which it cannot band. An Xcode app uses a build configuration
   instead (`apply.md`).
+- **`scripts/check-signing.sh [--real <MyApp.app>] [--scratch <MyApp
+  Scratch.app>]`**: fails unless each is what it is given as, macOS will know
+  it again after the next build, and neither passes for the other. The
+  project runs it at the end of each target that builds one of them;
+  `make-scratch-app.sh` and `make run-scratch` run it too.
 - **`mk/scratch-data.mk`**:
   - **`make run-scratch`**: builds the scratch app, quits the copy of it
     from this checkout if it is running, and launches it behind whatever has
     focus (`open -g`), so it works while someone uses the machine. It
-    refuses a bundle without `ScratchBuild = YES`. It quits only processes
+    refuses a bundle that is not a scratch build or fails
+    `check-signing.sh` (compared with the real app, if that is built). It
+    quits only processes
     started from this checkout's bundle, by absolute path, each by its pid,
     never by bundle id.
   - **`make scratch-reset`**: quits it and deletes the scratch data
@@ -89,6 +99,51 @@ is. `apply.md` has the settings.
   for the icon (`make-scratch-app.sh` needs its script).
 - `AGENTS.md` telling agents to use `make run-scratch`, never `make run`.
 
+## An identity that lasts, and is never the real app's
+
+macOS recognises an app by its signature's *designated requirement*. Signed
+ad hoc and given none, an app gets the hash of that one build
+(`cdhash H"…"`), so every build is another app: its Open Recent list is
+empty after each one, without a message. So both apps, when they are signed
+ad hoc, are given a requirement on their own bundle id:
+
+```
+MyApp.app          designated => identifier "com.example.MyApp"
+MyApp Scratch.app  designated => identifier "com.example.MyApp.scratch"
+```
+
+The two must never be one app to macOS. `check-signing.sh` fails if the real
+app has a scratch build's bundle id or `ScratchBuild = YES`, or the scratch
+build lacks either, which it can tell from one app alone. It fails if either
+has a cdhash requirement, if either's does not name its own bundle id, or if
+either app meets the other's, whichever way round; embedded helper apps are
+compared too, except inside frameworks. It asks `codesign` who meets a requirement rather than only
+comparing the text, because what counts is the identifier in the signature:
+a bundle signed as the real app passes for it whatever its own requirement
+says.
+
+**Any program can claim an identifier.** A requirement on nothing else is
+met by whatever is signed with that id, by anyone, and so is any privacy
+permission given to the app. That is acceptable for an app built and run on
+one's own Mac, and not for one that is distributed. A certificate brings a
+requirement that names its owner as well, so a build signed with one is
+never given `-r`, and `check-signing.sh` refuses it if it was. Signing again
+with a certificate (`make dist`) replaces the ad hoc requirement.
+
+What macOS keeps for an app, on macOS 26:
+
+| | With the requirement on the bundle id | Tried? |
+|---|---|---|
+| Open Recent | kept across builds. Lost once more when an app changes over, since the old list belongs to the old build | yes, sandboxed and not |
+| The sandbox container | no difference: an ad hoc build's container goes by its bundle id and "no signer". The changeover opens the same container | yes |
+| Items in the login keychain | **no help**: an item also records the cdhash of the ad hoc build that made it, so the next build is asked for the keychain's password, as before. An app that keeps secrets there wants a certificate | yes, on a throwaway keychain of the same kind |
+| Privacy permissions (camera, folders, automation…) | should be kept: macOS records the requirement of the app that was allowed, and checks later builds against it ([TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)). Expect to be asked once more at the changeover | no |
+
+An ad hoc build does not meet the requirement of a build of the same id
+signed with a certificate. Where both run on one Mac, the ad hoc one still
+finds what the signed one left closed to it: an empty Open Recent, or a
+container that will not open.
+
 ## A scratch build never launches anything that defaults to real data
 
 A scratch build starts only scratch builds: its own embedded helpers
@@ -109,6 +164,24 @@ the caller is sandboxed).
 - **URL schemes and document types are copied as they are.** A scratch
   build registers the same ones as the real app, and Launch Services may
   pick either to open a link or a document.
+- **It checks the signatures of apps only.** Other code inside the bundle (a
+  command-line helper, a framework, an extension) keeps the requirement it
+  was signed with. A command-line helper that is the same file in both
+  builds is one program to macOS. Apps inside frameworks (an updater, say)
+  are taken to be someone else's: the check lists them as not checked.
+- **It cannot check what a project's own target does afterwards.** The check
+  has to be the last line of `build-scratch`, and of the target that builds
+  the real app. A target that changes or signs an app after it leaves a bad
+  one behind and still succeeds; for the scratch build `make run-scratch`
+  then refuses, and for the real one only `make install`
+  ([`mac-install`](https://github.com/tikitu/app-tooling/tree/main/patterns/mac-install)),
+  if its bundle id, signature or requirement is another app's.
+- **It has no exception for a vendor's app that both builds embed** outside a
+  framework: the check fails, because it is no scratch build and the two are
+  one app to macOS. Only an
+  Xcode app can meet this (`make-scratch-app.sh` gives each embedded app an id
+  of its own). If yours does, the pattern needs a parameter for it: ask for
+  one in app-tooling.
 - **It is not the guarantee against syncing.** The scratch build has no
   iCloud entitlement and does not start sync, but for an app that syncs the
   guarantee is that agents' builds are not entitled to sync at all:

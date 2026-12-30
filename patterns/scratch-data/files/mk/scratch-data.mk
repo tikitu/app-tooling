@@ -16,7 +16,8 @@
 #                     `defaults delete` takes them                (optional)
 #   SCRATCH_ARGS      launch arguments for the scratch build
 #                     (`--commands <dir>`, say)                   (optional)
-#   APP               the real app, for `quit-running`            (optional)
+#   APP               the real app, for `quit-running` and the
+#                     signature check                             (optional)
 #
 # SCRATCH_BUILD must be set before the include: make reads prerequisites as
 # it reads the rule. `quit-running` (the real app at $(APP)) and
@@ -61,11 +62,16 @@ quit-scratch = $(call _quit_app,$(SCRATCH_APP))
 # The scratch build, in the background (`open -g`), so that an agent can run
 # it while someone else uses the machine. It refuses a bundle without
 # `ScratchBuild = YES`: launching the real build here would put an agent on
-# real data while it believes it is on scratch.
+# real data while it believes it is on scratch. It also refuses signatures by
+# which macOS would take one build for the other, or either for a new app at
+# the next build, and a scratch build with the real app's bundle id, also
+# where the real app is not built (scripts/check-signing.sh).
 run-scratch: $(SCRATCH_BUILD)
 	@v=$$(plutil -extract ScratchBuild raw -o - "$(SCRATCH_APP)/Contents/Info.plist" 2>/dev/null); \
-	case "$$v" in true|YES|yes|1) ;; \
-	  *) echo "✗ $(SCRATCH_APP) is not a scratch build (no ScratchBuild = YES in its Info.plist); not launching it"; exit 1;; esac
+	printf '%s\n' "$$v" | grep -qE '^[[:space:]]*([YyTt]|[-+]?0*[1-9])' || { \
+	  echo "✗ $(SCRATCH_APP) is not a scratch build (no ScratchBuild = YES in its Info.plist); not launching it"; exit 1; }
+	@set --; [ ! -f "$(APP)/Contents/Info.plist" ] || set -- --real "$(APP)"; \
+	  scripts/check-signing.sh "$$@" --scratch "$(SCRATCH_APP)" || { echo "✗ not launching $(SCRATCH_APP)"; exit 1; }
 	$(quit-scratch)
 	open -g -n "$(SCRATCH_APP)" $(if $(strip $(SCRATCH_ARGS)),--args $(SCRATCH_ARGS))
 	@echo "✓ launched the scratch build, in the background"

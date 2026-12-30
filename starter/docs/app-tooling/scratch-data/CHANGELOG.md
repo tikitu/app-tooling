@@ -1,5 +1,70 @@
 # scratch-data changelog
 
+## Unreleased
+
+*Before these steps, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md`, which this update may have
+changed.*
+
+**An ad hoc build keeps its identity from one build to the next, and the
+scratch build's is never the real app's.** macOS took every ad hoc build for
+another app, because its signature's requirement was the hash of that build:
+File > Open Recent was empty after each one. Now:
+
+- `make-scratch-app.sh` signs the scratch app, and each app embedded in it,
+  with a requirement on its own `.scratch` bundle id.
+- New `scripts/check-signing.sh [--real <app>] [--scratch <app>]`, with a
+  test. It fails if an app is not what it is given as (a real app with a
+  scratch bundle id or `ScratchBuild = YES`, a scratch build without them),
+  if its requirement is a hash or does not name its own bundle id, or if the
+  two could pass for each other. `make-scratch-app.sh` runs it on both, and
+  `make run-scratch` on `SCRATCH_APP`, and on `APP` if it is set and built.
+
+A project with an iOS app only has nothing to do. **A Mac project must act,
+or `make build-scratch` and `make run-scratch` refuse** ("is another app to
+macOS with every build"). None of these steps needs a decision, launches the
+real app or deletes data. The code for each is in `apply.md`, step 3 (now in
+`docs/app-tooling/scratch-data/`).
+
+1. **A script (`build.sh`) signs the real app.**
+   a. Give its `codesign` the requirement when it signs ad hoc, and not when
+      it signs with a certificate. The same for each app embedded in it.
+   b. After it, add `scripts/check-signing.sh --real "$APP"`; where the script
+      builds the scratch variant too, `--scratch "$APP"` for that one. Keep an
+      existing `codesign --verify`, after that line.
+   c. End the `build-scratch` target with
+      `scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"`.
+   d. If `build-scratch` signs the scratch app again after
+      `make-scratch-app.sh`, add `-r` to that `codesign`. If it did so only to
+      give the app a requirement, delete it.
+2. **`xcodebuild` builds the Mac app.** End the target that builds the real
+   app with `scripts/check-signing.sh --real "$(APP)"`, and the scratch one
+   with `scripts/check-signing.sh --scratch "$(SCRATCH_APP)"`. If the apps are
+   signed to run locally (`CODE_SIGN_IDENTITY = -`), sign each again before
+   its check, not through `OTHER_CODE_SIGN_FLAGS`; signed with a certificate,
+   not. If no target builds the real app, or its certificate or profile is
+   not on this Mac, do only the scratch one, and record that the real app was
+   not checked. If the check says that a helper of the project's own has no
+   `ScratchBuild = YES`, set it in that target's Info.plist, as in the app's.
+3. **Check**, in this order (not all of `apply.md`'s Verify, and not `make
+   scratch-reset`, which deletes scratch data):
+   - the target that builds the real app, then the one that builds the
+     scratch app. Both exit 0, and print a `✓ signing:` line for each app
+     they check. Building the real app first also replaces a build from
+     before this change, which `run-scratch` would refuse;
+   - build both again: the requirements in those lines are the same. (Do not
+     compare `CDHash`: it changes only when the content did.)
+   - `scripts/tests/check-signing-test.sh` ends `N passed, 0 failed`. Do not
+     add it to `make test`: it tests an imported file;
+   - `make run-scratch` exits 0. For an app that syncs, only if its builds
+     here cannot (`sync-configuration`).
+
+When an app changes over, its Open Recent list is lost one last time, and
+macOS may ask once more for a privacy permission it had. Its container,
+database and settings are not affected. Items in the login keychain are not
+helped: they still ask after every ad hoc build. The README has what the
+requirement does and does not do, and why it is not for distribution.
+
 ## v0.10.1 (2026-11-16)
 
 **Fix: an iOS target with no display name of its own got an empty one on

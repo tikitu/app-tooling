@@ -72,7 +72,7 @@ all: build
 help:
 	@echo "Build:"
 	@echo "  make / build      Build $(CONFIG) into ./$(APP)  (default)"
-	@echo "  check             Compile only — the Mac app, and the shared package for iOS; CI/agent gate"
+	@echo "  check             Compile only — the Mac app, debug and release, and the shared package for iOS; CI/agent gate"
 	@echo "  test              Run the SwiftPM test suite"
 	@echo "  release           Build release into ./$(APP)"
 	@echo "  run               Build and launch $(APP_NAME), in front, as if opened from Finder"
@@ -211,10 +211,14 @@ release: deps $(APP_ICON)
 	SIGN_IDENTITY="$(DEV_IDENTITY)" VERSION="$(VERSION)" ./build.sh release
 
 # Compile-only gate — no .app, no signing. CI / agent verification. Building
-# the Mac package compiles the shared one for the Mac along the way.
+# the Mac package compiles the shared one for the Mac along the way. The release
+# build is there because it can fail to link where the debug build does not
+# (docs/gotchas.md), and nothing else here makes one.
 check: deps check-shared-ios
 	swift build --package-path $(PACKAGE) -c $(CONFIG) $(SWIFT_PINNED)
 	@echo "✓ compiles ($(CONFIG))"
+	swift build --package-path $(PACKAGE) -c release $(SWIFT_PINNED)
+	@echo "✓ links (release)"
 
 # The shared package, compiled for iOS. This is what keeps it free of Mac-only
 # API without an iOS app to find out: `import AppKit` there, or any
@@ -287,6 +291,8 @@ SCRATCH_ARGS      := --commands "$(COMMANDS_DIR)"
 build-scratch: build
 	scripts/make-scratch-app.sh "$(APP)" "$(SCRATCH_APP)"
 	mkdir -p "$(COMMANDS_DIR)"
+	@# Last, after anything that changes or signs the scratch app.
+	scripts/check-signing.sh --real "$(APP)" --scratch "$(SCRATCH_APP)"
 
 include mk/scratch-data.mk
 

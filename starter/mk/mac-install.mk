@@ -33,18 +33,19 @@ MAC_INSTALL_BUILD_NUMBER := $(shell date +%Y%m%d%H%M%S)
 
 # Builds, quits the installed copy if it is running, replaces it, registers
 # it, and starts it again if it was running. Warns when the build number
-# has not risen. For a person: this replaces the real app.
+# has not risen; refuses a scratch build, and an app whose bundle id is not
+# MAC_INSTALL_BUNDLE_ID. For a person: this replaces the real app.
 install: $(MAC_INSTALL_BUILD)
-	@[ -n "$(MAC_INSTALL_APP)" ] || { echo "✗ set MAC_INSTALL_APP before including mk/mac-install.mk"; exit 1; }
-	@scripts/mac-install.sh --dir "$(MAC_INSTALL_DIR)" "$(MAC_INSTALL_APP)"
+	@[ -n "$(MAC_INSTALL_APP)" ] && [ -n "$(strip $(MAC_INSTALL_BUNDLE_ID))" ] || { echo "✗ set MAC_INSTALL_APP and MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
+	@scripts/mac-install.sh --dir "$(MAC_INSTALL_DIR)" --bundle-id "$(strip $(MAC_INSTALL_BUNDLE_ID))" "$(MAC_INSTALL_APP)"
 
 # Lists LaunchServices registrations of the bundle id other than the
 # installed copy: builds in DerivedData, build/, worktrees and /tmp, which
 # can lend the Dock an old icon. UNREGISTER=1 unregisters them (nothing on
 # disk is deleted).
 mac-stale-registrations:
-	@[ -n "$(MAC_INSTALL_BUNDLE_ID)" ] || { echo "✗ set MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
-	@scripts/mac-stale-registrations.sh "$(MAC_INSTALL_BUNDLE_ID)" \
+	@[ -n "$(strip $(MAC_INSTALL_BUNDLE_ID))" ] || { echo "✗ set MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
+	@scripts/mac-stale-registrations.sh "$(strip $(MAC_INSTALL_BUNDLE_ID))" \
 	  "$(MAC_INSTALL_DIR)/$(notdir $(MAC_INSTALL_APP))" $(if $(filter 1,$(UNREGISTER)),--unregister)
 
 .DEFAULT_GOAL := $(_mac_install_default_goal)

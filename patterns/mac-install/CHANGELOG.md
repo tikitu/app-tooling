@@ -1,5 +1,34 @@
 # mac-install changelog
 
+## Unreleased
+
+*Before these steps, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md`, which this update may have
+changed.*
+
+**`make install` refuses an app that is not the one the project names**: a
+scratch build (`ScratchBuild = YES`, or a bundle id ending `.scratch`), or an
+app whose `Info.plist`, signature or designated requirement is for another id
+than `MAC_INSTALL_BUNDLE_ID`. Installed, it would be another app to macOS, on
+other data. The files arrive with the update.
+
+To check, without installing (and not with `apply.md`'s Verify, which
+launches a copy of the real app): build the target `MAC_INSTALL_BUILD` names,
+and compare `plutil -extract CFBundleIdentifier raw
+"<MAC_INSTALL_APP>/Contents/Info.plist"` with `MAC_INSTALL_BUNDLE_ID` in the
+`Makefile`. If it cannot be built here (no certificate or profile on this
+Mac), take the id from the build script or Xcode project instead, and record
+that the built app was not checked. If they are the same, there is nothing to do. If not, change only
+what is plainly wrong:
+
+- the app is a scratch build, or another variant than the released one:
+  point `MAC_INSTALL_BUILD` and `MAC_INSTALL_APP` at the released one;
+- the app's id is the one the project releases under (its build script or
+  Xcode project, and `Contents/Info.plist` of the installed copy, agree):
+  correct `MAC_INSTALL_BUNDLE_ID`;
+- anything else: change nothing, and report the ids. `make install` refuses
+  until it is settled, and the installed app stays as it is.
+
 ## v0.7.0 (2026-11-02)
 
 First version, from an app whose installed build had always been `1` and

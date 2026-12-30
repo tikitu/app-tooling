@@ -1,5 +1,80 @@
 # pattern-imports changelog
 
+## Unreleased
+
+**Before the steps of any other entry, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md` again.** Until this release it
+said to run the Verify of every pattern that changed. Do not: run the checks
+that the entry names. A whole Verify can delete scratch data or launch a copy
+of the real app.
+
+**An update that fails puts `peru.yaml` back.** It used to leave the new
+`rev:` in it, and the next update then refused to start. Nothing to do.
+
+**Steps for projects made from the starter are now printed by the update.**
+They were only in app-tooling's root `CHANGELOG.md`, which
+`make app-tooling-update` does not show; from now on they are in this file.
+
+A project made from the starter (it has a `build.sh` and a `Makefile` with
+`make deps`), for this release:
+
+- `build.sh` and `build-scratch` change as `scratch-data`'s entry says.
+  Nothing more is needed for them.
+- Optional, documentation only: copy the section "An ad hoc signature makes
+  every build another app to macOS" from
+  <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
+  into the project's own `docs/gotchas.md`, anywhere in it, unless it is
+  already there. If the section is not at that link, this is not released
+  yet: take `starter/docs/gotchas.md` at the commit in the project's
+  `peru.yaml` (`rev:`), from the app-tooling checkout or branch the update
+  read (`git show <rev>:starter/docs/gotchas.md` there), or leave this out.
+- Optional, from v0.12.0, where it was not printed: `make deps` refuses a
+  Swift older than 6.4 (Xcode 27) with a message that says so, rather than
+  failing deep in SwiftPM. It is `MIN_SWIFT` and its check in the `deps`
+  target of
+  <https://github.com/tikitu/app-tooling/blob/main/starter/Makefile>.
+
+The README also says what to do when an update "would overwrite preexisting
+files", how to follow a branch in a local checkout, and how to tell whether
+the commit a project is at is published.
+
+**A project made from the starter: `make release` can fail to link**, with
+"Undefined symbols … opaque type descriptor for … popover". Debug builds are
+fine, and `make check` made only those. The starter's action menu returned a
+popover as a public `some View`; it is now inside a view modifier. To do:
+
+1. In the project's `Makefile`, let `check` build release too, after the
+   debug build, unless it already does:
+
+   ```make
+   	swift build --package-path $(PACKAGE) -c release $(SWIFT_PINNED)
+   	@echo "✓ links (release)"
+   ```
+
+2. Run `make check`. If it exits 0, there is nothing to fix. If it names an
+   opaque type descriptor, look for the `public` function in the shared
+   package that returns the named modifier as `some View`. For the starter's
+   that is `actionMenu` in `Packages/<App>Kit/Sources/UI/Action menu.swift`:
+   take `actionMenu`, `ActionMenuPopover` and the `Optional` extension below
+   it from
+   <https://github.com/tikitu/app-tooling/blob/main/starter/Packages/StarterKit/Sources/UI/Action%20menu.swift>,
+   keeping any parameters of the project's own. Give any other such function
+   a private `ViewModifier` in the same way: the function returns
+   `modifier(…)`, and only the modifier's `body` calls SwiftUI's. Then run `make check` again; any other failure is not this one.
+3. Only if step 2 found something to fix, or this project fixed it before,
+   and its `docs/gotchas.md` does not describe the trap yet: copy the section
+   "A public `some View` around `popover` does not link in a release build"
+   from
+   <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
+   into the project's `docs/gotchas.md`, naming the project's own function if
+   it is not `actionMenu`.
+
+Both links in these steps work once this is released. Before that, take the
+files at the commit in the project's `peru.yaml` (`rev:`), from the
+app-tooling checkout or branch the update read.
+
+None of this launches the app.
+
 ## v0.2.0 (2026-10-20)
 
 **Every project with Swift packages, starter or not: Xcode 27.** On
