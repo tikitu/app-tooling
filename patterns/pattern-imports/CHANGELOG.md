@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Before the steps of any other entry, read "Updating" in
+`docs/app-tooling/pattern-imports/README.md` again.** Until this release it
+said to run the Verify of every pattern that changed. Do not: run the checks
+that the entry names. A whole Verify can delete scratch data or launch a copy
+of the real app.
+
+**An update that fails puts `peru.yaml` back.** It used to leave the new
+`rev:` in it, and the next update then refused to start. Nothing to do.
+
 **Steps for projects made from the starter are now printed by the update.**
 They were only in app-tooling's root `CHANGELOG.md`, which
 `make app-tooling-update` does not show; from now on they are in this file.
@@ -14,16 +23,17 @@ A project made from the starter (it has a `build.sh` and a `Makefile` with
 - Optional, documentation only: copy the section "An ad hoc signature makes
   every build another app to macOS" from
   <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
-  into the project's own `docs/gotchas.md`.
+  into the project's own `docs/gotchas.md`, anywhere in it. (It is at that
+  link once this is released.)
 - Optional, from v0.12.0, where it was not printed: `make deps` refuses a
   Swift older than 6.4 (Xcode 27) with a message that says so, rather than
   failing deep in SwiftPM. It is `MIN_SWIFT` and its check in the `deps`
   target of
   <https://github.com/tikitu/app-tooling/blob/main/starter/Makefile>.
 
-The README says which checks an update needs (those the entry names, and
-nothing that deletes data), how to follow a branch in a local checkout, and
-how to tell whether the commit a project is at is published. Nothing to do.
+The README also says what to do when an update "would overwrite preexisting
+files", how to follow a branch in a local checkout, and how to tell whether
+the commit a project is at is published.
 
 ## v0.2.0 (2026-10-20)
 

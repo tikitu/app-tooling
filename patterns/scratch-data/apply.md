@@ -317,9 +317,9 @@ that already has scratch data, ask before running it.
   no `com.apple.developer.` key.
 - `scripts/check-signing.sh --real "<APP>" --scratch "<SCRATCH_APP>"` prints a `✓ signing:`
   line for each app, and each embedded one, with its requirement; signed ad
-  hoc, that is `identifier "<its own bundle id>"`. Build again, and it
-  prints the same lines while `codesign -dvvv <app> 2>&1 | grep ^CDHash=`
-  has changed. `scripts/tests/check-signing-test.sh` ends `N passed, 0
+  hoc, that is `identifier "<its own bundle id>"`. Change something, build
+  again, and it prints the same requirements, although `codesign -dvvv <app>
+  2>&1 | grep ^CDHash=` has changed. `scripts/tests/check-signing-test.sh` ends `N passed, 0
   failed`: the check fires on each mistake it is for. Run it once, here. It
   does not belong in the project's `make test`: it tests an imported file,
   which only an update changes.

@@ -36,8 +36,8 @@ MAC_INSTALL_BUILD_NUMBER := $(shell date +%Y%m%d%H%M%S)
 # has not risen; refuses a scratch build, and an app whose bundle id is not
 # MAC_INSTALL_BUNDLE_ID. For a person: this replaces the real app.
 install: $(MAC_INSTALL_BUILD)
-	@[ -n "$(MAC_INSTALL_APP)" ] && [ -n "$(MAC_INSTALL_BUNDLE_ID)" ] || { echo "✗ set MAC_INSTALL_APP and MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
-	@scripts/mac-install.sh --dir "$(MAC_INSTALL_DIR)" --bundle-id "$(MAC_INSTALL_BUNDLE_ID)" "$(MAC_INSTALL_APP)"
+	@[ -n "$(MAC_INSTALL_APP)" ] && [ -n "$(strip $(MAC_INSTALL_BUNDLE_ID))" ] || { echo "✗ set MAC_INSTALL_APP and MAC_INSTALL_BUNDLE_ID before including mk/mac-install.mk"; exit 1; }
+	@scripts/mac-install.sh --dir "$(MAC_INSTALL_DIR)" --bundle-id "$(strip $(MAC_INSTALL_BUNDLE_ID))" "$(MAC_INSTALL_APP)"
 
 # Lists LaunchServices registrations of the bundle id other than the
 # installed copy: builds in DerivedData, build/, worktrees and /tmp, which

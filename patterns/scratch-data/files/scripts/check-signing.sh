@@ -13,7 +13,8 @@
 # be what it is given as:
 #   --scratch  its bundle id ends ".scratch" and it has ScratchBuild = YES; an
 #              app embedded in it has an id that ends ".scratch" or starts with
-#              the scratch app's own id and a dot;
+#              the scratch app's own id and a "." or "-". One without
+#              ScratchBuild = YES is pointed out, not refused;
 #   --real     neither, whatever the case of its id; nor has any app embedded
 #              in it.
 # macOS knows an app by its signature's designated requirement. Each app, and
@@ -33,7 +34,7 @@
 # Exit 0 when every app passes, 1 when any fails, 2 for a usage error.
 set -euo pipefail
 
-usage() { sed -n '3,33p' "$0" >&2; exit 2; }
+usage() { sed -n '3,34p' "$0" >&2; exit 2; }
 
 FAILED=0
 fail() { echo "✗ signing: $*" >&2; FAILED=1; }
@@ -74,13 +75,14 @@ done
 check_role() { # <app> <its bundle id> <the app it is in> <role>
 	local app="$1" id="$2" top="$3" role="$4" top_id key lower
 	key="$(plist_get "$app" ScratchBuild)" || key=""
-	case "$key" in true | YES | yes | 1) key=yes ;; *) key=no ;; esac
+	# As NSString.boolValue, by which ScratchBuild.isScratch reads it.
+	case "$key" in [YyTt1-9]*) key=yes ;; *) key=no ;; esac
 	top_id="$(plist_get "$top" CFBundleIdentifier)" || top_id=""
 	if [ "$role" = real ]; then
 		lower="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"
 		top_id="$(printf '%s' "$top_id" | tr '[:upper:]' '[:lower:]')"
 		case "$lower" in
-		*.scratch | "$top_id".scratch.*) fail "$app is given as (part of) the real app, but its bundle id, $id, is a scratch build's" ;;
+		*.scratch | "$top_id".scratch[.-]*) fail "$app is given as (part of) the real app, but its bundle id, $id, is a scratch build's" ;;
 		esac
 		[ "$key" = no ] ||
 			fail "$app is given as (part of) the real app, but its Info.plist has ScratchBuild = YES"
@@ -93,9 +95,11 @@ check_role() { # <app> <its bundle id> <the app it is in> <role>
 			fail "$app is given as a scratch build, but its Info.plist has no ScratchBuild = YES"
 	else
 		case "$id" in
-		?*.scratch | "$top_id".?*) ;;
-		*) fail "$app is in a scratch build, but its bundle id, $id, neither ends \".scratch\" nor starts with $top_id." ;;
+		?*.scratch | "$top_id"[.-]?*) ;;
+		*) fail "$app is in a scratch build, but its bundle id, $id, neither ends \".scratch\" nor starts with $top_id and a \".\" or \"-\"" ;;
 		esac
+		[ "$key" = yes ] ||
+			echo "  signing: $app has no ScratchBuild = YES in its Info.plist: if it is this project's own, it may open real data"
 	fi
 }
 

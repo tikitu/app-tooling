@@ -90,6 +90,10 @@ expect "in another case" 1 "takescase.app is given as (part of) the real app, bu
 expect "the real app is a scratch build" 1 "has ScratchBuild = YES" --real "real Scratch.app"
 make_scratch takeskey "$ID" "identifier \"$ID\""
 expect "the real app has ScratchBuild = YES" 1 "takeskey.app is given as (part of) the real app, but its Info.plist" --real takeskey.app
+bundle takesword "$ID"
+plutil -insert ScratchBuild -string True takesword.app/Contents/Info.plist
+sign takesword "identifier \"$ID\""
+expect "in another spelling that Swift reads as yes" 1 "takesword.app is given as (part of) the real app, but its Info.plist" --real takesword.app
 expect "the scratch build has the real bundle id" 1 "does not end \".scratch\"" --scratch takeskey.app
 expect "the scratch build has no ScratchBuild = YES" 1 "takesid.app is given as a scratch build, but its Info.plist" --scratch takesid.app
 expect "the real app given as the scratch build" 1 "does not end \".scratch\"" --scratch real.app
@@ -135,15 +139,24 @@ nested "outer Scratch" "$ID.scratch" "$ID.helper.scratch" "identifier \"$ID.help
 expect "a scratch helper, .scratch last" 0 "✓ signing: scratch: outer Scratch.app/Contents/Library" --real outer.app --scratch "outer Scratch.app"
 nested "within Scratch" "$ID.scratch" "$ID.scratch.helper" "identifier \"$ID.scratch.helper\"" scratch
 expect "a scratch helper, named under the scratch app" 0 "✓ signing: scratch: within Scratch.app/Contents/Library" --real outer.app --scratch "within Scratch.app"
+nested "dashed Scratch" "$ID.scratch" "$ID.scratch-LoginHelper" "identifier \"$ID.scratch-LoginHelper\"" scratch
+expect "a scratch helper, named with a dash" 0 "✓ signing: scratch: dashed Scratch.app/Contents/Library" --real outer.app --scratch "dashed Scratch.app"
+bundle "keyless Scratch" "$ID.scratch" scratch
+mkdir -p "keyless Scratch.app/Contents/Library/LoginItems"
+make_app "keyless Scratch.app/Contents/Library/LoginItems/Helper" "$ID.helper.scratch" "identifier \"$ID.helper.scratch\""
+sign "keyless Scratch" "identifier \"$ID.scratch\""
+expect "a scratch helper without ScratchBuild = YES is pointed out" 0 "Helper.app has no ScratchBuild = YES" --scratch "keyless Scratch.app"
 nested outerhash "$ID" "$ID.helper" default
 expect "an embedded helper falls back to a cdhash" 1 "Helper.app is another app to macOS" --real outerhash.app
 nested "borrows Scratch" "$ID.scratch" "$ID.helper" "identifier \"$ID.helper\"" scratch
 expect "the scratch build embeds the real helper" 1 "would pass for outer.app/Contents/Library/LoginItems/Helper.app" --real outer.app --scratch "borrows Scratch.app"
-expect "and alone" 1 "neither ends \".scratch\" nor starts with $ID.scratch." --scratch "borrows Scratch.app"
+expect "and alone" 1 "neither ends \".scratch\" nor starts with $ID.scratch" --scratch "borrows Scratch.app"
 nested lends "$ID" "$ID.helper.scratch" "identifier \"$ID.helper.scratch\""
 expect "the real app embeds the scratch helper" 1 "Helper.app is given as (part of) the real app" --real lends.app
 nested lendsunder "$ID" "$ID.scratch.helper" "identifier \"$ID.scratch.helper\""
 expect "and one named under the scratch app" 1 "Helper.app is given as (part of) the real app" --real lendsunder.app
+nested lendsdashed "$ID" "$ID.scratch-LoginHelper" "identifier \"$ID.scratch-LoginHelper\""
+expect "and with a dash" 1 "Helper.app is given as (part of) the real app" --real lendsdashed.app
 
 # Two helpers of one app may share an id.
 bundle twins "$ID"

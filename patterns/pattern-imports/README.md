@@ -131,8 +131,18 @@ a pinned version, and take `APP_TOOLING_LOCAL` (below).
 1. `make app-tooling-update`, on a clean tree. If it refuses because
    imported files were changed here, see the next section; do not work
    around the refusal.
-2. Do what each `CHANGELOG.md` entry it printed says, and run the checks the
-   entry names. If it names none, run the **Verify** of that pattern's
+
+   If it stops with "would overwrite preexisting files", the pattern now has
+   a file where the project has one of its own. The update puts `peru.yaml`
+   back; one from before it did (v0.13.0 and older) leaves a new `rev:`, so
+   run `git checkout peru.yaml`. Then, if the project's file does the same
+   job, delete it and whatever runs it, commit only that, set `reup:` again
+   if you had changed it, and update. If it does another job, rename it
+   instead, with what refers to it.
+2. Read this section again if the update changed it. Do what each
+   `CHANGELOG.md` entry it printed says, and run the checks the entry names.
+   An entry of which only the heading changed (from "Unreleased" to a
+   version) has no new steps. If it names none, run the **Verify** of that pattern's
    `apply.md`, but nothing in it that deletes data, launches or installs the
    real app, or that its Verify says is only for adopting it. Steps for a
    project made from the starter are printed too, in `pattern-imports`' own

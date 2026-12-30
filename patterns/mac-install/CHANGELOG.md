@@ -4,13 +4,24 @@
 
 **`make install` refuses an app that is not the one the project names**: a
 scratch build (`ScratchBuild = YES`, or a bundle id ending `.scratch`), or an
-app whose `Info.plist` or signature has another id than
-`MAC_INSTALL_BUNDLE_ID`. Installed, it would be another app to macOS, on
-other data. The files arrive with the update. To check, without installing:
-build the target `MAC_INSTALL_BUILD` names, and compare `plutil -extract
-CFBundleIdentifier raw "<MAC_INSTALL_APP>/Contents/Info.plist"` with
-`MAC_INSTALL_BUNDLE_ID` in the `Makefile`. If they differ, the app's is
-right, unless it is a scratch build's: correct the variable.
+app whose `Info.plist`, signature or designated requirement is for another id
+than `MAC_INSTALL_BUNDLE_ID`. Installed, it would be another app to macOS, on
+other data. The files arrive with the update.
+
+To check, without installing (and not with `apply.md`'s Verify, which
+launches a copy of the real app): build the target `MAC_INSTALL_BUILD` names,
+and compare `plutil -extract CFBundleIdentifier raw
+"<MAC_INSTALL_APP>/Contents/Info.plist"` with `MAC_INSTALL_BUNDLE_ID` in the
+`Makefile`. If they are the same, there is nothing to do. If not, change only
+what is plainly wrong:
+
+- the app is a scratch build, or another variant than the released one:
+  point `MAC_INSTALL_BUILD` and `MAC_INSTALL_APP` at the released one;
+- the app's id is the one the project releases under (its build script or
+  Xcode project, and `Contents/Info.plist` of the installed copy, agree):
+  correct `MAC_INSTALL_BUNDLE_ID`;
+- anything else: change nothing, and report the ids. `make install` refuses
+  until it is settled, and the installed app stays as it is.
 
 ## v0.7.0 (2026-11-02)
 
