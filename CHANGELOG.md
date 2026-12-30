@@ -4,7 +4,7 @@ What changed in each release of app-tooling. Each pattern has its own
 `CHANGELOG.md` with what a project must do to catch up; this file is the
 summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
 
-## Unreleased
+## v0.14.0 (2026-12-30)
 
 - **scratch-data: an ad hoc build stays the same app to macOS after the next
   build, and the scratch build is never the real app.** Both are signed with

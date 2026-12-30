@@ -1,6 +1,6 @@
 # pattern-imports changelog
 
-## Unreleased
+## v0.14.0 (2026-12-30)
 
 **Before the steps of any other entry, read "Updating" in
 `docs/app-tooling/pattern-imports/README.md` again.** Until this release it

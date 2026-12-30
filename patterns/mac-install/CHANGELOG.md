@@ -1,6 +1,6 @@
 # mac-install changelog
 
-## Unreleased
+## v0.14.0 (2026-12-30)
 
 *Before these steps, read "Updating" in
 `docs/app-tooling/pattern-imports/README.md`, which this update may have
