@@ -57,19 +57,21 @@ popover as a public `some View`; it is now inside a view modifier. To do:
    that is `actionMenu` in `Packages/<App>Kit/Sources/UI/Action menu.swift`:
    take `actionMenu`, `ActionMenuPopover` and the `Optional` extension below
    it from
-   <https://github.com/tikitu/app-tooling/blob/main/starter/Packages/StarterKit/Sources/UI/Action%20menu.swift>
-   keeping any parameters of the project's own. Give any other such function a private `ViewModifier` in the same way:
-   the function returns `modifier(…)`, and only the modifier's `body` calls
-   SwiftUI's. Then run `make check` again; any other failure is not this one.
-3. Only if step 2 found something to fix, now or before: copy the section "A public `some View` around `popover` does not link in a
-   release build" from
+   <https://github.com/tikitu/app-tooling/blob/main/starter/Packages/StarterKit/Sources/UI/Action%20menu.swift>,
+   keeping any parameters of the project's own. Give any other such function
+   a private `ViewModifier` in the same way: the function returns
+   `modifier(…)`, and only the modifier's `body` calls SwiftUI's. Then run `make check` again; any other failure is not this one.
+3. Only if step 2 found something to fix, or this project fixed it before,
+   and its `docs/gotchas.md` does not describe the trap yet: copy the section
+   "A public `some View` around `popover` does not link in a release build"
+   from
    <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
    into the project's `docs/gotchas.md`, naming the project's own function if
    it is not `actionMenu`.
 
-Both links work once this is released. Before that, take the files at the
-commit in the project's `peru.yaml` (`rev:`), from the checkout or branch the
-update read.
+Both links in these steps work once this is released. Before that, take the
+files at the commit in the project's `peru.yaml` (`rev:`), from the
+app-tooling checkout or branch the update read.
 
 None of this launches the app.
 
