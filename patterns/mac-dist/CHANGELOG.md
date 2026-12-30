@@ -34,10 +34,11 @@
   lists anything, and shows what. Git-ignored files do not count, and the
   check runs before the clean, so only what was there beforehand matters.
   `verify-release` (the trial without a tag) does not check. To catch up:
-  on a clean checkout, build the release once (`make <MAC_DIST_BUILD>`)
-  and run `git status --porcelain`. Anything it lists is build output the
-  `.gitignore` is missing, which `make dist` will now refuse: add it to
-  `.gitignore`.
+  commit the update first, with any other catch-up, so that the tree is
+  clean. Then build the release once (`make <MAC_DIST_BUILD>`) and run `git
+  status --porcelain`. Anything it lists is build output the `.gitignore` is
+  missing, which `make dist` will now refuse: add it to `.gitignore`, and
+  commit that.
 
 ## v0.11.0 (2026-11-27)
 

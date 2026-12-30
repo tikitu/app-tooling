@@ -23,8 +23,11 @@ A project made from the starter (it has a `build.sh` and a `Makefile` with
 - Optional, documentation only: copy the section "An ad hoc signature makes
   every build another app to macOS" from
   <https://github.com/tikitu/app-tooling/blob/main/starter/docs/gotchas.md>
-  into the project's own `docs/gotchas.md`, anywhere in it. (It is at that
-  link once this is released.)
+  into the project's own `docs/gotchas.md`, anywhere in it, unless it is
+  already there. If the section is not at that link, this is not released
+  yet: take `starter/docs/gotchas.md` at the commit in the project's
+  `peru.yaml` (`rev:`), from the app-tooling checkout or branch the update
+  read (`git show <rev>:starter/docs/gotchas.md` there), or leave this out.
 - Optional, from v0.12.0, where it was not printed: `make deps` refuses a
   Swift older than 6.4 (Xcode 27) with a message that says so, rather than
   failing deep in SwiftPM. It is `MIN_SWIFT` and its check in the `deps`

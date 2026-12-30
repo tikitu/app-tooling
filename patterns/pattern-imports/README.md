@@ -144,11 +144,13 @@ a pinned version, and take `APP_TOOLING_LOCAL` (below).
    If an entry with steps names no checks, run the **Verify** of that
    pattern's `apply.md`, but nothing in it that deletes data, launches or
    installs the real app, or that it says is only for adopting the pattern.
-   An entry of which only the heading changed (from "Unreleased" to a
-   version) has nothing new to do or check. Steps for a project made from the
+   An older entry that is printed because its heading ("Unreleased" to a
+   version) or its wording changed has nothing new to do or check, if this
+   project has done it. Steps for a project made from the
    starter are printed too, in `pattern-imports`' own entries.
 3. Commit the update and the catch-up together, naming the old and new
-   commits.
+   commits. A check that needs a clean tree comes after that commit; if it
+   finds something to fix, commit the fix by itself.
 
 To move to a new release, or from a branch to a release once the branch
 has been released, set `reup:` to the tag, leave it uncommitted, and update
