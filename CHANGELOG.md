@@ -4,6 +4,19 @@ What changed in each release of app-tooling. Each pattern has its own
 `CHANGELOG.md` with what a project must do to catch up; this file is the
 summary. How to make a release is in [`RELEASING.md`](RELEASING.md).
 
+## Unreleased
+
+- **scratch-data: an ad hoc build stays the same app to macOS after the next
+  build, and the scratch build is never the real app.** Both are signed with
+  a requirement on their own bundle id, so Open Recent is no longer lost at
+  every build, and a new `scripts/check-signing.sh` fails the build if either
+  could pass for the other. **A Mac project with scratch-data must change how
+  it signs its real app**, or `make build-scratch` and `make run-scratch`
+  refuse: the steps are in the pattern's changelog. Not for builds signed
+  with a certificate.
+- **The starter's `build.sh`** does this. A project made from the starter:
+  the same change, given in scratch-data's `apply.md`, step 3.
+
 ## v0.13.0 (2026-12-09)
 
 - **mac-dist: a release asks for the signing key once.** `make
